@@ -38,6 +38,54 @@ def _exec_line() -> str:
     return quoted.replace("\\", "\\\\").replace("%", "%%")
 
 
+OVERRIDE_MARK = "X-Zevonix-Override=true"
+
+
+def _freerdp_launchers() -> list[Path]:
+    """System .desktop files that claim FreeRDP's windows (StartupWMClass=xfreerdp...)."""
+    dirs = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")
+    found = []
+    for d in dirs:
+        for f in sorted((Path(d) / "applications").glob("*.desktop")):
+            try:
+                text = f.read_text(errors="replace")
+            except OSError:
+                continue
+            if any(line.strip().lower() in ("startupwmclass=xfreerdp", "startupwmclass=xfreerdp3")
+                   for line in text.splitlines()):
+                found.append(f)
+    return found
+
+
+def _override_freerdp_launchers() -> None:
+    """FreeRDP always names its window instance "xfreerdp", and GNOME matches that against
+    StartupWMClass before the window class, so the session shows up as "xfreerdp" instead of
+    Zevonix. A per-user copy of FreeRDP's launcher without that line lets our entry match.
+    The xfreerdp launcher itself keeps working."""
+    for src in _freerdp_launchers():
+        dst = APPS / src.name
+        if dst.exists() and OVERRIDE_MARK not in dst.read_text(errors="replace"):
+            continue  # the user's own file: leave it alone
+        lines = [l for l in src.read_text(errors="replace").splitlines()
+                 if not l.strip().lower().startswith("startupwmclass=")]
+        out, added = [], False
+        for l in lines:
+            out.append(l)
+            if l.strip() == "[Desktop Entry]" and not added:
+                out.append(OVERRIDE_MARK)
+                added = True
+        dst.write_text("\n".join(out) + "\n")
+
+
+def _remove_freerdp_overrides() -> None:
+    for f in APPS.glob("*.desktop"):
+        try:
+            if OVERRIDE_MARK in f.read_text(errors="replace"):
+                f.unlink()
+        except OSError:
+            pass
+
+
 def register() -> None:
     APPS.mkdir(parents=True, exist_ok=True)
     # Same icon for the app and for .rdp files (GNOME looks up "application-x-rdp" for that type).
@@ -59,6 +107,7 @@ MimeType={';'.join(MIME_TYPES)};
 Categories=Network;RemoteAccess;
 StartupWMClass=zevonix-remote
 """)
+    _override_freerdp_launchers()
     (MIME / "packages").mkdir(parents=True, exist_ok=True)
     (MIME / "packages" / "zevonix-remote.xml").write_text(MIME_XML)
     for cmd in (["update-mime-database", str(MIME)], ["update-desktop-database", str(APPS)],
@@ -75,6 +124,7 @@ StartupWMClass=zevonix-remote
 def unregister() -> None:
     for p in (APPS / DESKTOP, MIME / "packages" / "zevonix-remote.xml"):
         p.unlink(missing_ok=True)
+    _remove_freerdp_overrides()
     for size in ICON_SIZES:
         (ICONS / f"{size}x{size}" / "apps" / "zevonix-remote.png").unlink(missing_ok=True)
         (ICONS / f"{size}x{size}" / "mimetypes" / "application-x-rdp.png").unlink(missing_ok=True)

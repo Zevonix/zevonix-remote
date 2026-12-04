@@ -15,7 +15,9 @@ cd zevonix-remote
 ```
 
 `--register` adds **Zevonix Remote Connection** to the app menu and makes it the default app for
-`.rdp` files. Keep the folder where you cloned it: the menu entry runs the app from there.
+`.rdp` files. It also adds a per-user copy of FreeRDP's `xfreerdp` launcher without its
+`StartupWMClass` line, so the dock shows the remote session as Zevonix Remote Connection rather
+than "xfreerdp" (FreeRDP always names its window instance `xfreerdp`). `--unregister` removes it. Keep the folder where you cloned it: the menu entry runs the app from there.
 
 `xdotool` lets the app see when the session window opens. Without it, the "Connecting" window
 closes after 20 seconds.
