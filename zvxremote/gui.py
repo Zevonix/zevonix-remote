@@ -5,22 +5,26 @@
 
 from __future__ import annotations
 
+import os
+import re
 import time
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QLinearGradient, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                               QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+                               QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem,
                                QMessageBox, QPushButton, QRadioButton, QSlider, QTabWidget, QToolButton, QVBoxLayout,
                                QWidget)
 
-from . import __version__, store
-from .freerdp import Credentials, Outcome, RdpError, Session, build_args, classify, find_client
+from . import __version__, store, updates
+from .freerdp import (Credentials, Outcome, RdpError, Session, build_args, classify, find_client,
+                      format_drives, parse_drives)
 from .rdpfile import RdpFile
 
 APP_TITLE = "Zevonix Remote Connection"
-DOWNLOADS = Path.home() / "Downloads"
+DOWNLOADS = store.user_home() / "Downloads"
 RESOLUTIONS = [(800, 600), (1024, 768), (1280, 720), (1280, 800), (1280, 1024), (1366, 768), (1440, 900),
                (1600, 900), (1680, 1050), (1920, 1080), (1920, 1200), (2560, 1440), (2560, 1600), (3840, 2160)]
 
@@ -84,6 +88,8 @@ def apply_style(app: QApplication) -> None:
         QLabel#error {{ color: #b42318; }}
         QLabel#warn {{ color: #b54708; }}
         QLabel#footer {{ color: {MUTED}; font-size: 8pt; }}
+        QLabel#update {{ background: #ecfeff; border: 1px solid #a5f3fc; border-radius: 4px; padding: 5px 8px;
+                         color: {CYAN_DEEP}; }}
         QToolButton#optionsToggle {{ border: none; background: transparent; color: {INK}; padding: 3px 2px; }}
         QToolButton#optionsToggle:hover {{ color: {CYAN_TEXT}; }}
         QToolButton#optionsToggle:pressed {{ color: {CYAN_DEEP}; }}
@@ -147,6 +153,24 @@ def fit_buttons(box: QMessageBox) -> QMessageBox:
     return box
 
 
+def update_label() -> QLabel:
+    """A one-line "new version available" notice, hidden until there is one."""
+    lbl = QLabel()
+    lbl.setObjectName("update")
+    lbl.setOpenExternalLinks(True)
+    lbl.setAlignment(Qt.AlignCenter)
+    lbl.setWordWrap(True)
+    lbl.hide()
+    return lbl
+
+
+def show_update(lbl: QLabel, version: str, url: str) -> None:
+    if version:
+        lbl.setText(f'Version {version} is available. <a href="{url}" '
+                    f'style="color:{CYAN_TEXT}; text-decoration:none;">Download it</a>')
+        lbl.show()
+
+
 def footer() -> QLabel:
     lbl = QLabel(f'Powered by <a href="{SITE}" style="color:{CYAN_TEXT}; text-decoration:none;">zevonix.cloud</a>')
     lbl.setObjectName("footer")
@@ -207,6 +231,9 @@ class CredentialDialog(QDialog):
         self.remember = QCheckBox("Remember me")
         lay.addWidget(self.remember)
         lay.addSpacing(6)
+        notice = update_label()
+        show_update(notice, *updates.cached())
+        lay.addWidget(notice)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
@@ -275,6 +302,166 @@ class GatewayDialog(QDialog):
             self.rdp.set("gatewayusagemethod", 4)
         else:
             self.rdp.set("gatewayusagemethod", 0)
+        self.accept()
+
+
+class DevicesDialog(QDialog):
+    """mstsc's "Local devices and resources" (Local Resources > More...)."""
+
+    def __init__(self, smartcards: bool, drives: list[str], parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(APP_TITLE)
+        lay = QVBoxLayout(self)
+        lay.addWidget(Banner())
+        box = QGroupBox("Local devices and resources")
+        b = QVBoxLayout(box)
+        intro = QLabel("Choose the devices and resources on this computer that you want to use in "
+                       "your remote session.")
+        intro.setWordWrap(True)
+        b.addWidget(intro)
+        self.smartcards = QCheckBox("Smart cards")
+        self.smartcards.setChecked(smartcards)
+        b.addWidget(self.smartcards)
+        b.addWidget(QLabel("<b>Drives and folders</b>"))
+        self.home = QCheckBox(f"My home folder ({store.user_home()})")
+        self.home.setChecked("home" in drives)
+        self.hotplug = QCheckBox("Drives that I plug in later (USB drives, SD cards)")
+        self.hotplug.setChecked("hotplug" in drives)
+        b.addWidget(self.home)
+        b.addWidget(self.hotplug)
+        self.folders = QListWidget()
+        self.folders.setMinimumHeight(90)
+        for tk in drives:
+            if tk not in ("home", "hotplug"):
+                self._add_item(tk, True)
+        b.addWidget(QLabel("Other folders:"))
+        b.addWidget(self.folders)
+        row = QHBoxLayout()
+        add, rm = QPushButton("&Add folder..."), QPushButton("&Remove")
+        add.clicked.connect(self._add)
+        rm.clicked.connect(lambda: [self.folders.takeItem(self.folders.row(i)) for i in self.folders.selectedItems()])
+        for btn in (add, rm):
+            btn.setAutoDefault(False)
+            row.addWidget(btn)
+        row.addStretch()
+        b.addLayout(row)
+        hint = QLabel("Shared folders appear on the remote computer under This PC.")
+        hint.setObjectName("hint")
+        b.addWidget(hint)
+        lay.addWidget(box)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+        self.setMinimumWidth(max(480, Banner().minimumWidth()))
+
+    def _add_item(self, path: str, checked: bool):
+        it = QListWidgetItem(path)
+        it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+        it.setCheckState(Qt.Checked if checked else Qt.Unchecked)
+        self.folders.addItem(it)
+
+    def _add(self):
+        path = QFileDialog.getExistingDirectory(self, "Choose a folder to share", str(store.user_home()))
+        existing = {self.folders.item(i).text() for i in range(self.folders.count())}
+        if path and path not in existing:
+            self._add_item(path, True)
+
+    def result_values(self) -> tuple[bool, list[str]]:
+        tokens = (["home"] if self.home.isChecked() else []) + (["hotplug"] if self.hotplug.isChecked() else [])
+        tokens += [self.folders.item(i).text() for i in range(self.folders.count())
+                   if self.folders.item(i).checkState() == Qt.Checked]
+        return self.smartcards.isChecked(), tokens
+
+
+def parse_cert(details: str) -> dict:
+    """Pull the useful fields out of FreeRDP's certificate printout."""
+    info = {}
+    for line in details.splitlines():
+        line = line.split("] - ", 1)[-1].strip()
+        for key in ("Common Name", "Subject", "Issuer", "Valid from", "Valid to", "Thumbprint"):
+            if line.lower().startswith(key.lower() + ":") and key not in info:
+                value = line.split(":", 1)[1].strip()
+                if value and value != "(null)":
+                    info[key] = value
+    info["changed"] = bool(re.search(r"changed|mismatch|REMOTE HOST IDENTIFICATION", details, re.I))
+    return info
+
+
+class CertDialog(QDialog):
+    """Like mstsc's "The identity of the remote computer cannot be verified" prompt."""
+
+    def __init__(self, computer: str, details: str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(APP_TITLE)
+        self.choice = "N"
+        info = parse_cert(details)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 18, 20, 14)
+        lay.setSpacing(10)
+        top = QHBoxLayout()
+        icon = QLabel()
+        icon.setPixmap(self.style().standardIcon(self.style().StandardPixmap.SP_MessageBoxWarning).pixmap(40, 40))
+        icon.setAlignment(Qt.AlignTop)
+        top.addWidget(icon)
+        head = QVBoxLayout()
+        if info["changed"]:
+            title = QLabel("<b>The remote computer's certificate has changed.</b>")
+            text = ("The certificate is different from the one this computer used before. This can happen "
+                    "after the server is reinstalled or renewed, but it can also mean someone is "
+                    "intercepting the connection. Only connect if you were expecting this.")
+        else:
+            title = QLabel("<b>The identity of the remote computer cannot be verified.<br>"
+                           "Do you want to connect anyway?</b>")
+            text = ("The remote computer could not be authenticated due to problems with its security "
+                    "certificate. It may be unsafe to proceed.")
+        title.setWordWrap(True)
+        body = QLabel(text)
+        body.setWordWrap(True)
+        head.addWidget(title)
+        head.addWidget(body)
+        top.addLayout(head, 1)
+        lay.addLayout(top)
+
+        name = info.get("Common Name") or info.get("Subject") or computer
+        facts = QLabel(f"Certificate name<br><b>{name}</b><br><br>"
+                       f"Name of the computer you're connecting to<br><b>{computer}</b>")
+        facts.setTextFormat(Qt.RichText)
+        facts.setContentsMargins(52, 0, 0, 0)
+        lay.addWidget(facts)
+
+        self.more = QLabel("<br>".join(f"<b>{k}:</b> {v}" for k, v in info.items()
+                                       if k not in ("changed",)) or details)
+        self.more.setTextFormat(Qt.RichText)
+        self.more.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.more.setWordWrap(True)
+        self.more.setObjectName("hint")
+        self.more.setContentsMargins(52, 0, 0, 0)
+        self.more.hide()
+        lay.addWidget(self.more)
+
+        self.remember = QCheckBox("Don't ask me again for connections to this computer")
+        self.remember.setContentsMargins(52, 0, 0, 0)
+        lay.addWidget(self.remember)
+
+        row = QHBoxLayout()
+        view = QPushButton("&View certificate...")
+        view.setAutoDefault(False)
+        view.clicked.connect(lambda: (self.more.setVisible(not self.more.isVisible()), self.adjustSize()))
+        row.addWidget(view)
+        row.addStretch()
+        yes, no = QPushButton("&Yes"), QPushButton("&No")
+        yes.clicked.connect(self._yes)
+        no.clicked.connect(self.reject)
+        (no if info["changed"] else yes).setDefault(True)
+        for b in (yes, no):
+            b.setAutoDefault(False)
+            row.addWidget(b)
+        lay.addLayout(row)
+        self.setMinimumWidth(500)
+
+    def _yes(self):
+        self.choice = "Y" if self.remember.isChecked() else "T"
         self.accept()
 
 
@@ -404,6 +591,10 @@ class MainDialog(QDialog):
         buttons.addWidget(self.connect_btn)
         buttons.addWidget(help_btn)
         lay.addLayout(buttons)
+        self.update_notice = update_label()
+        self.update_notice.setContentsMargins(12, 0, 12, 0)
+        lay.addWidget(self.update_notice)
+        show_update(self.update_notice, *updates.cached())
         lay.addWidget(footer())
 
     def _general_tab(self) -> QWidget:
@@ -494,11 +685,20 @@ class MainDialog(QDialog):
         d.addWidget(QLabel("Choose the devices and resources that you want to use in\nyour remote session."))
         self.printers = QCheckBox("Printers")
         self.clipboard = QCheckBox("Clipboard")
-        self.smartcards = QCheckBox("Smart cards")
-        self.drives = QCheckBox(f"My home folder ({Path.home()})")
-        for cb in (self.printers, self.clipboard, self.smartcards, self.drives):
+        for cb in (self.printers, self.clipboard):
             d.addWidget(cb)
+        more_row = QHBoxLayout()
+        self.devices_summary = QLabel()
+        self.devices_summary.setObjectName("hint")
+        self.devices_summary.setWordWrap(True)
+        more_row.addWidget(self.devices_summary, 1)
+        more = QPushButton("&More...")
+        more.clicked.connect(self._more_devices)
+        more_row.addWidget(more)
+        d.addLayout(more_row)
         v.addWidget(dev)
+        self.smartcards_on = False
+        self.drive_tokens: list[str] = []
         v.addStretch()
         return w
 
@@ -536,7 +736,7 @@ class MainDialog(QDialog):
         row.addWidget(QLabel("If server authentication fails:"))
         self.authlevel = QComboBox()
         self.authlevel.addItem("Connect and don't warn me", 0)
-        self.authlevel.addItem("Warn me (trust on first use)", 2)
+        self.authlevel.addItem("Warn me", 2)
         self.authlevel.addItem("Do not connect", 1)
         row.addWidget(self.authlevel)
         a.addLayout(row)
@@ -578,8 +778,9 @@ class MainDialog(QDialog):
         self.mic.setChecked(r.get_int("audiocapturemode") == 1)
         self.printers.setChecked(r.get_int("redirectprinters") == 1)
         self.clipboard.setChecked(r.get_int("redirectclipboard") == 1)
-        self.smartcards.setChecked(r.get_int("redirectsmartcards") == 1)
-        self.drives.setChecked(bool(r.get("drivestoredirect").strip()))
+        self.smartcards_on = r.get_int("redirectsmartcards") == 1
+        self.drive_tokens = parse_drives(r.get("drivestoredirect"))
+        self._update_devices_summary()
         self.speed.setCurrentIndex(max(0, self.speed.findData(r.get_int("connection type"))))
         self.dynres.setChecked(r.get_int("dynamic resolution") == 1)
         self.smart.setChecked(r.get_int("smart sizing") == 1)
@@ -605,8 +806,8 @@ class MainDialog(QDialog):
         r.set("audiocapturemode", int(self.mic.isChecked()))
         r.set("redirectprinters", int(self.printers.isChecked()))
         r.set("redirectclipboard", int(self.clipboard.isChecked()))
-        r.set("redirectsmartcards", int(self.smartcards.isChecked()))
-        r.set("drivestoredirect", "*" if self.drives.isChecked() else "", "s")
+        r.set("redirectsmartcards", int(self.smartcards_on))
+        r.set("drivestoredirect", format_drives(self.drive_tokens), "s")
         r.set("connection type", self.speed.currentData())
         r.set("dynamic resolution", int(self.dynres.isChecked()))
         r.set("smart sizing", int(self.smart.isChecked()))
@@ -670,6 +871,21 @@ class MainDialog(QDialog):
             self.res_label.setText(f"{w} by {h} pixels")
         self.multimon.setEnabled(i >= len(self.resolutions))
 
+    def _more_devices(self):
+        dlg = DevicesDialog(self.smartcards_on, self.drive_tokens, self)
+        if dlg.exec():
+            self.smartcards_on, self.drive_tokens = dlg.result_values()
+            self._update_devices_summary()
+
+    def _update_devices_summary(self):
+        parts = []
+        if self.smartcards_on:
+            parts.append("smart cards")
+        names = {"home": "home folder", "hotplug": "drives plugged in later"}
+        parts += [names.get(tk, Path(tk).name or tk) for tk in self.drive_tokens]
+        self.devices_summary.setText("Also shared: " + ", ".join(parts) if parts
+                                     else "Smart cards, drives and folders: none shared.")
+
     def _gateway(self):
         if GatewayDialog(self.rdp, self).exec():
             self._refresh_status()
@@ -687,7 +903,7 @@ class MainDialog(QDialog):
             self._save_as()
 
     def _save_as(self):
-        start = str(Path.home() / "Documents" / f"{self.computer.currentText().strip() or 'Default'}.rdp")
+        start = str(store.user_home() / "Documents" / f"{self.computer.currentText().strip() or 'Default'}.rdp")
         path, _ = QFileDialog.getSaveFileName(self, "Save As", start, "Remote Desktop Files (*.rdp)")
         if path:
             self._store().save(path)
@@ -719,23 +935,40 @@ class AboutDialog(QDialog):
         body.setContentsMargins(20, 6, 20, 0)
         body.setSpacing(10)
 
+        text_width = max(500, Banner().minimumWidth()) - 40
+
         def para(html: str, name: str = "") -> QLabel:
             lbl = QLabel(html)
             lbl.setWordWrap(True)
+            lbl.setFixedWidth(text_width)
             lbl.setTextFormat(Qt.RichText)
             lbl.setOpenExternalLinks(True)
             if name:
                 lbl.setObjectName(name)
+                lbl.ensurePolished()  # apply the object-name style (font size) before measuring
+            # Wrapped rich text in a fixed-width dialog is otherwise sized too short and clipped.
+            lbl.setFixedHeight(lbl.heightForWidth(text_width))
             body.addWidget(lbl)
             return lbl
 
         link = lambda url, text: f'<a href="{url}" style="color:{CYAN_TEXT}; text-decoration:none;">{text}</a>'
-        para(f"<b>{APP_TITLE}</b> &nbsp;version {__version__}<br>Copyright © 2026 Zevonix")
+        para(f"<b>{APP_TITLE}</b> &nbsp;version {__version__}<br>Copyright © 2026 Zevonix LLC")
         para("Opens .rdp connection files the way Windows Remote Desktop Connection does, "
              "using FreeRDP 3 for the remote session. Portal connection files contain a gateway "
              "access token that is valid for only a few minutes, so open them right after downloading.")
-        para(f"<b>Privacy.</b> This app sends no data to Zevonix or anyone else. It only connects to the "
-             f"gateway and computer named in your .rdp file. Saved passwords stay in your system keyring.")
+        para("<b>Privacy.</b> This app sends no data to Zevonix or anyone else. It connects only to the "
+             "gateway and computer named in your .rdp file, and saved passwords stay in your system "
+             "keyring. If update checks are on, it asks GitHub for the latest version number once a "
+             "day; nothing about you or your connections is sent.")
+        self.check_updates = None
+        if "SNAP" not in os.environ:
+            self.check_updates = QCheckBox("Check GitHub for a new version once a day")
+            self.check_updates.setChecked(updates.enabled())
+            self.check_updates.toggled.connect(updates.set_enabled)
+            body.addWidget(self.check_updates)
+            notice = update_label()
+            show_update(notice, *updates.cached())
+            body.addWidget(notice)
         para(f"<b>License.</b> The source code is licensed under the "
              f"{link('https://www.apache.org/licenses/LICENSE-2.0', 'Apache License 2.0')}. "
              f"The Zevonix name, logo and icons are trademarks of Zevonix LLC and are not covered by that license. "
@@ -760,10 +993,15 @@ class AboutDialog(QDialog):
         self.setFixedWidth(max(500, Banner().minimumWidth()))
 
 
+class _UpdateBridge(QObject):
+    found = Signal(str, str)
+
+
 class _Bridge(QObject):
     log = Signal(str)
     window = Signal()
     exited = Signal(int, str, bool)
+    cert = Signal(str)
 
 
 class Controller(QObject):
@@ -775,6 +1013,9 @@ class Controller(QObject):
         self.main.connect_requested.connect(self.connect_to)
         self.main.open_requested.connect(self.open_path)
         self.main.finished.connect(self._main_closed)
+        self._updates = _UpdateBridge()
+        self._updates.found.connect(lambda v, u: show_update(self.main.update_notice, v, u))
+        updates.check_async(self._updates.found.emit)
         self.session: Session | None = None
         self.connecting: ConnectingDialog | None = None
         self.creds: Credentials | None = None
@@ -811,12 +1052,21 @@ class Controller(QObject):
             self._token_expired(rdp)
             return
         computer = rdp.address
-        user = rdp.get("username") or store.recent_user(computer)
-        saved = store.get_password(computer, user) if user and not error else ""
-        if self.creds and self.creds.password and not error and (not user or self.creds.username == user):
+        file_user = rdp.get("username")
+        last_user = store.recent_user(computer)  # the name last used successfully (may be DOMAIN\\user)
+        user = file_user or last_user
+        saved_user, saved = "", ""
+        if not error:
+            for candidate in dict.fromkeys(u for u in (last_user, file_user) if u):
+                saved = store.get_password(computer, candidate)
+                if saved:
+                    saved_user = candidate
+                    break
+        if (self.creds and self.creds.password and not error
+                and (not user or self.creds.username in (file_user, last_user))):
             creds = self.creds  # reuse within this run (e.g. after downloading a fresh file)
         elif saved:
-            creds = Credentials(user, saved)
+            creds = Credentials(saved_user, saved)
         else:
             dlg = CredentialDialog(computer, user, error, self.main if self.main.isVisible() else None)
             dlg.setWindowIcon(app_icon())
@@ -849,7 +1099,9 @@ class Controller(QObject):
         bridge.window.connect(self._on_window)
         bridge.exited.connect(self._on_exit)
         self.connecting.cancelled.connect(self._cancel)
-        self.session = Session(client, args, bridge.log.emit, bridge.window.emit, bridge.exited.emit)
+        bridge.cert.connect(self._on_cert)
+        self.session = Session(client, args, bridge.log.emit, bridge.window.emit, bridge.exited.emit,
+                               on_cert=bridge.cert.emit)
         self._last_log = self.session.log_path
         try:
             self.session.start()
@@ -862,6 +1114,14 @@ class Controller(QObject):
         # Fallback when the window can't be detected (no xdotool): assume up after 20 s.
         QTimer.singleShot(20000, lambda s=self.session: s is self.session and s and s.proc and
                           s.proc.poll() is None and self._on_window())
+
+    def _on_cert(self, details: str):
+        session = self.session
+        if not session or not self.rdp:
+            return
+        dlg = CertDialog(self.rdp.computer, details, self.connecting)
+        dlg.setWindowIcon(app_icon())
+        session.answer_cert(dlg.choice if dlg.exec() else "N")
 
     def _cancel(self):
         if self.session:
@@ -889,9 +1149,11 @@ class Controller(QObject):
         if outcome.kind == "ok":
             self._back_to_main(finished=True)
         elif outcome.kind == "auth":
+            failed_user = self.creds.username if self.creds else ""
             self.creds = None
             if rdp:
-                store.delete_password(rdp.address, rdp.get("username") or store.recent_user(rdp.address))
+                for u in {rdp.get("username"), store.recent_user(rdp.address), failed_user} - {""}:
+                    store.delete_password(rdp.address, u)
                 self.connect_to(rdp, error="The logon attempt failed. The user name or password is incorrect.")
         elif outcome.kind == "compat" and rdp and self.creds and not self._compat:
             self._compat = True  # retry once without the graphics pipeline

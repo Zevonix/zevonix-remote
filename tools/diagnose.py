@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from zvxremote.freerdp import LOG_DIR, Credentials, Session, build_args, find_client  # noqa: E402
 from zvxremote.rdpfile import RdpFile  # noqa: E402
+from zvxremote.store import user_home  # noqa: E402
 
 WINDOW_TIMEOUT = 30
 
@@ -48,7 +49,7 @@ def variants(base):
 
 
 def wait_for_download(since: float) -> Path:
-    dl = Path.home() / "Downloads"
+    dl = user_home() / "Downloads"
     print(f"\nNow download a fresh .rdp file from the portal into {dl} ...")
     while True:
         files = [p for p in dl.glob("*.rdp") if p.stat().st_mtime >= since]

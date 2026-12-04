@@ -1,0 +1,36 @@
+.TH ZVXREMOTE 1 "December 2026" "zevonix-remote" "User Commands"
+.SH NAME
+zvxremote \- Zevonix Remote Connection, a Windows-style Remote Desktop client
+.SH SYNOPSIS
+.B zvxremote
+[\fB\-\-edit\fR] [\fIFILE.rdp\fR]
+.br
+.B zvxremote
+\fB\-\-dry\-run\fR | \fB\-\-info\fR \fIFILE.rdp\fR
+.SH DESCRIPTION
+Opens Remote Desktop (.rdp) connection files the way Windows Remote Desktop Connection
+does, using FreeRDP 3 for the session. Without a file it shows the connection dialog.
+.SH OPTIONS
+.TP
+.B \-\-edit
+Open the settings dialog for the file instead of connecting right away.
+.TP
+.B \-\-dry\-run
+Print the FreeRDP arguments for the file, with secrets hidden, and exit.
+.TP
+.B \-\-info
+Print the file's settings, with secrets hidden, and exit.
+.TP
+.B \-\-register\fR, \fB\-\-unregister
+Add or remove the per-user app menu entry and .rdp association (for source installs).
+.SH FILES
+.TP
+.I ~/.cache/zevonix-remote/
+Session logs, with passwords and tokens hidden.
+.TP
+.I ~/.config/zevonix-remote/
+Recent computers and settings. Saved passwords are kept in the system keyring.
+.SH SEE ALSO
+.BR xfreerdp (1)
+.SH AUTHOR
+Zevonix LLC, https://zevonix.cloud

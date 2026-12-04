@@ -10,6 +10,13 @@ import os
 from pathlib import Path
 
 SERVICE = "zevonix-remote"
+
+
+def user_home() -> Path:
+    """The user's real home folder. In a snap, Path.home() is a private folder under ~/snap,
+    but the user's Downloads and the folders they want to share live in the real one."""
+    return Path(os.environ.get("SNAP_REAL_HOME") or Path.home())
+
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "zevonix-remote"
 RECENT = CONFIG / "recent.json"
 
@@ -62,4 +69,35 @@ def delete_password(computer: str, username: str) -> None:
         import keyring
         keyring.delete_password(SERVICE, _key(computer, username))
     except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# App settings (plain JSON, no secrets)
+# ---------------------------------------------------------------------------
+
+SETTINGS = CONFIG / "settings.json"
+
+
+def _load_settings() -> dict:
+    try:
+        data = json.loads(SETTINGS.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def get_setting(key: str, default=None):
+    return _load_settings().get(key, default)
+
+
+def set_setting(key: str, value) -> None:
+    data = _load_settings()
+    data[key] = value
+    try:
+        CONFIG.mkdir(parents=True, exist_ok=True)
+        tmp = SETTINGS.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=1))
+        tmp.replace(SETTINGS)
+    except OSError:
         pass

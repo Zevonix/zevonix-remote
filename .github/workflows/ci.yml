@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -t . -v
+      - name: Build and lint the .deb
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lintian
+          packaging/build-deb.sh
+          lintian --fail-on error,warning dist/*.deb

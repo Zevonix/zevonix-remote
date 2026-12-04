@@ -2,10 +2,39 @@
 
 A Windows-style Remote Desktop Connection for Linux, from [Zevonix Cloud](https://zevonix.cloud).
 It opens `.rdp` files from the Zevonix portal (RD Gateway + access token) and works like the
-Windows client: the same dialog with Show Options tabs, a credential prompt, and a connecting
-window. [FreeRDP 3](https://www.freerdp.com) does the actual remote desktop session.
+Windows client: the same dialog with Show Options tabs, a credential prompt, certificate warnings
+and a connecting window. [FreeRDP 3](https://www.freerdp.com) does the actual remote desktop session.
 
-## Install (Ubuntu)
+<p>
+  <img src="docs/screenshots/main.png" alt="Connection dialog" width="380">
+  <img src="docs/screenshots/display.png" alt="Display settings" width="430">
+</p>
+
+## Install
+
+### Ubuntu 24.04 or newer (recommended)
+
+Download `zevonix-remote_<version>_all.deb` from the
+[latest release](https://github.com/zevonixit/zevonix-remote/releases/latest) and double-click it,
+or run:
+
+```
+sudo apt install ./zevonix-remote_*_all.deb
+```
+
+FreeRDP 3, PySide6 and the other dependencies are installed automatically. Open
+**Zevonix Remote Connection** from the app menu, or double-click any `.rdp` file.
+
+### Snap
+
+A snap is built for every release and attached to it. It will be in the Ubuntu App Center once
+published to the Snap Store. To let a snap install save passwords, run once:
+
+```
+sudo snap connect zevonix-remote:password-manager-service
+```
+
+### From source
 
 ```
 sudo apt install freerdp3-x11 python3-pyside6.qtwidgets python3-keyring xdotool
@@ -14,24 +43,19 @@ cd zevonix-remote
 ./zvxremote.sh --register
 ```
 
-`--register` adds **Zevonix Remote Connection** to the app menu and makes it the default app for
-`.rdp` files. It also adds a per-user copy of FreeRDP's `xfreerdp` launcher without its
-`StartupWMClass` line, so the dock shows the remote session as Zevonix Remote Connection rather
-than "xfreerdp" (FreeRDP always names its window instance `xfreerdp`). `--unregister` removes it. Keep the folder where you cloned it: the menu entry runs the app from there.
-
-`xdotool` lets the app see when the session window opens. Without it, the "Connecting" window
-closes after 20 seconds.
+`--register` adds the app to the menu and makes it the default app for `.rdp` files. Keep the
+folder where you cloned it: the menu entry runs the app from there. `--unregister` removes it.
 
 ## Use
 
 ```
-./zvxremote.sh FILE.rdp          # connect straight away, like double-clicking in Windows
-./zvxremote.sh --edit FILE.rdp   # open the dialog with the file's settings first
-./zvxremote.sh                   # empty dialog with recent computers
-./zvxremote.sh --dry-run FILE.rdp   # show the FreeRDP arguments, secrets hidden
-./zvxremote.sh --register        # add to the app menu and make it the .rdp handler
-./zvxremote.sh --unregister
+zvxremote FILE.rdp            # connect straight away, like double-clicking in Windows
+zvxremote --edit FILE.rdp     # open the dialog with the file's settings first
+zvxremote                     # empty dialog with recent computers
+zvxremote --dry-run FILE.rdp  # show the FreeRDP arguments, secrets hidden
 ```
+
+(From a source checkout, use `./zvxremote.sh` instead of `zvxremote`.)
 
 ## How it behaves
 
@@ -40,12 +64,21 @@ closes after 20 seconds.
   and it connects as soon as the file appears in `~/Downloads`.
 - **Passwords** are asked for in the app. **Remember me** saves the password in the system keyring
   (GNOME Keyring / KWallet), only after a connection succeeds. A wrong password asks again.
+- **Certificates:** with **Warn me** (Advanced tab), an unverified or changed server certificate
+  shows a warning like Windows does; you can trust it once or always.
+- **Local resources:** clipboard, printers, smart cards, your home folder, drives you plug in later
+  and folders you choose (Local Resources > More...).
 - **Signed files are never changed.** Settings you change in the dialog are passed to FreeRDP for
   that connection. Save As writes a separate, unsigned copy (UTF-16, like mstsc).
 - **Secrets stay out of the process list.** All FreeRDP arguments, including the password and
   token, are passed through a pipe (`/args-from:fd`).
-- FreeRDP errors are shown as plain messages (expired token, wrong password, computer not found,
-  account locked, and so on), with the raw log under **Show Details**.
+- **Clear errors:** FreeRDP errors are shown as plain messages (expired token, wrong password,
+  computer not found, account locked, and so on), with the log under **Show Details**.
+- **Compatibility:** if a server stops the session while setting up the display, the app retries
+  once without the graphics pipeline.
+- **Dock:** the remote session shows as Zevonix Remote Connection, not "xfreerdp". FreeRDP always
+  names its window instance `xfreerdp`, so on first start the app writes a per-user copy of
+  FreeRDP's launcher without its `StartupWMClass` line.
 
 ## Mapping from .rdp settings
 
@@ -57,34 +90,38 @@ closes after 20 seconds.
 | displayconnectionbar | `/floatbar` (fullscreen) |
 | dynamic resolution, smart sizing, session bpp | `+dynamic-resolution`, `/smart-sizing`, `/bpp:` |
 | audiomode, audiocapturemode | `/sound /audio-mode:`, `/microphone` |
-| clipboard, printers, smart cards, drives | `+clipboard`, `/printer`, `/smartcard`, `/drive:Home,~` |
-| connection type, autoreconnection enabled | `/network:`, `+auto-reconnect` |
-| authentication level 0 / 2 / 1-3 | `/cert:ignore` / `/cert:tofu` / `/cert:deny` |
+| redirectclipboard, redirectprinters, redirectsmartcards | `+clipboard`, `/printer`, `/smartcard` |
+| drivestoredirect: `*`, `DynamicDrives`, folder paths | `/drive:Home,~`, `/drive:hotplug,*`, `/drive:<name>,<path>` |
+| connection type (only when not "detect automatically"), autoreconnection enabled | `/network:`, `+auto-reconnect` |
+| authentication level 0 / 2 / 1, 3 | `/cert:ignore` / ask (certificate dialog) / `/cert:deny` |
 
 ## Troubleshooting
 
-Each connection writes a log to `~/.cache/zevonix-remote/` (passwords and tokens hidden). To
-find FreeRDP options that work with a server, run `python3 tools/diagnose.py [FILE.rdp]`: it asks
-for the password once and tries several option sets.
+Each connection writes a log to `~/.cache/zevonix-remote/` (passwords and tokens hidden), and the
+error window shows its path. To find FreeRDP options that work with a particular server, run
+`python3 tools/diagnose.py [FILE.rdp]` from a source checkout: it asks for the password once and
+tries several option sets. It stops after a failed sign-in so the account can't be locked.
 
-## Tests
+## Development
 
 ```
-python3 -m unittest discover -s tests -t .
+python3 -m unittest discover -s tests -t .   # tests
+packaging/build-deb.sh                        # builds dist/zevonix-remote_<version>_all.deb
 ```
 
-## Not done yet
+To release: bump `__version__` in `zvxremote/__init__.py`, add `docs/release-notes/<version>.md`,
+then push a tag `v<version>`. GitHub Actions tests, builds the `.deb` and snap, and creates the
+release. Set the repository secret `SNAPCRAFT_STORE_CREDENTIALS` to also publish to the Snap Store.
 
-- A full successful login has not been tested: every test used an expired token.
-- "Warn me" for server certificates uses trust-on-first-use instead of a dialog.
-- Drive redirection shares only your home folder.
-- Linux (X11/XWayland) only.
+Known limits: Linux only (X11 or XWayland); a full Snap Store build and listing are not yet tested.
 
 ## Privacy and security
 
-The app sends no data to Zevonix or anyone else. It only starts FreeRDP, which connects to the
-gateway and computer named in your `.rdp` file. See [SECURITY.md](SECURITY.md) for how passwords
-and tokens are handled, and how to report a vulnerability.
+The app sends no data to Zevonix or anyone else. It connects only to the gateway and computer
+named in your `.rdp` file. If update checks are on (About window; not in the snap, which the store
+updates), it asks GitHub for the latest version number once a day; nothing about you or your
+connections is sent. See [SECURITY.md](SECURITY.md) for how passwords and tokens are handled, and
+how to report a vulnerability.
 
 Using Zevonix services is covered by the Zevonix
 [Terms of Service](https://zevonix.cloud/legal/terms/),

@@ -1,0 +1,59 @@
+name: Release
+
+# Push a tag like v0.1.0 to publish a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the app version
+        run: |
+          v=$(python3 -c 'import re; print(re.search(r"__version__ = \"([^\"]+)\"", open("zvxremote/__init__.py").read()).group(1))')
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME != version $v"; exit 1; }
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -t . -v
+      - name: Build and lint the .deb
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lintian
+          packaging/build-deb.sh
+          lintian --fail-on error,warning dist/*.deb
+          (cd dist && sha256sum *.deb > SHA256SUMS)
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="docs/release-notes/${GITHUB_REF_NAME#v}.md"
+          [ -f "$notes" ] || notes=/dev/null
+          gh release create "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS \
+            --title "Zevonix Remote Connection ${GITHUB_REF_NAME#v}" --notes-file "$notes"
+
+  snap:
+    needs: deb
+    runs-on: ubuntu-24.04
+    env:
+      # Set this repository secret (snapcraft export-login) to publish to the Snap Store.
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: snapcore/action-build@v1
+        id: build
+      - name: Attach the snap to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          snap="${{ steps.build.outputs.snap }}"
+          sha256sum "$snap" | sed 's|  .*/|  |' > "$snap.sha256"
+          gh release upload "$GITHUB_REF_NAME" "$snap" "$snap.sha256"
+      - name: Publish to the Snap Store
+        if: ${{ env.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+        uses: snapcore/action-publish@v1
+        with:
+          snap: ${{ steps.build.outputs.snap }}
+          release: stable

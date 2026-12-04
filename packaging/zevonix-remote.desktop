@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Zevonix Remote Connection
+GenericName=Remote Desktop Connection
+Comment=Connect to a remote computer or open .rdp files
+Exec=zvxremote %f
+Icon=zevonix-remote
+Terminal=false
+MimeType=application/x-rdp;application/rdp;
+Categories=Network;RemoteAccess;
+Keywords=rdp;remote desktop;mstsc;zevonix;
+StartupWMClass=zevonix-remote

@@ -56,6 +56,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"# {msg}", file=sys.stderr)
         return 0
 
+    from .register import ensure_user_integration
+    ensure_user_integration(__version__)
+
     from PySide6.QtWidgets import QApplication
     from .gui import Controller, app_icon, apply_style
     app = QApplication(sys.argv[:1])

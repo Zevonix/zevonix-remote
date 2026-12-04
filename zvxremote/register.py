@@ -131,3 +131,25 @@ def unregister() -> None:
     for cmd in (["update-mime-database", str(MIME)], ["update-desktop-database", str(APPS)]):
         subprocess.run(cmd, capture_output=True)
     print("Removed Zevonix Remote Connection file association.")
+
+
+def ensure_user_integration(version: str) -> None:
+    """Per-user setup for packaged installs (.deb), which can't run --register for each user.
+    Runs once per version: hides FreeRDP's window claim so the dock shows Zevonix, and makes
+    the app the .rdp default only when no default has been chosen yet."""
+    if "SNAP" in os.environ:
+        return  # the snap's own desktop file and confinement handle this
+    from . import store
+    if store.get_setting("integration_version") == version:
+        return
+    try:
+        APPS.mkdir(parents=True, exist_ok=True)
+        _override_freerdp_launchers()
+        current = subprocess.run(["xdg-mime", "query", "default", MIME_TYPES[0]],
+                                 capture_output=True, text=True, timeout=5).stdout.strip()
+        if not current:
+            for mt in MIME_TYPES:
+                subprocess.run(["xdg-mime", "default", DESKTOP, mt], capture_output=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return
+    store.set_setting("integration_version", version)

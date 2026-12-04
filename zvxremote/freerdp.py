@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Callable
 
 from .rdpfile import RdpError, RdpFile
+from .store import user_home
 
 CLIENT_NAMES = ["xfreerdp3", "xfreerdp"]
 EXTRA_DIRS = ["/usr/bin", "/usr/local/bin", "/snap/bin"]
@@ -40,6 +41,36 @@ class Credentials:
             d, u = u.split("\\", 1)
             return u, d
         return u, ("" if "@" in u else file_domain)
+
+
+def parse_drives(value: str) -> list[str]:
+    """Read drivestoredirect. Tokens: "*" (mstsc: all drives; here: home folder) -> "home",
+    "DynamicDrives" (drives plugged in later) -> "hotplug", absolute folder paths kept as-is.
+    Windows drive letters like "C:\\" mean nothing on Linux and are skipped."""
+    out: list[str] = []
+    for t in (x.strip() for x in value.split(";")):
+        if not t:
+            continue
+        key = {"*": "home", "home": "home", "dynamicdrives": "hotplug", "hotplug": "hotplug"}.get(t.lower())
+        if key is None and t.startswith("/"):
+            key = t.rstrip("/") or "/"
+        if key and key not in out:
+            out.append(key)
+    return out
+
+
+def format_drives(tokens: list[str]) -> str:
+    return ";".join({"home": "*", "hotplug": "DynamicDrives"}.get(t, t) for t in tokens)
+
+
+def share_name(path: str, used: set) -> str:
+    """A share name for a folder, as shown in the remote computer's Explorer."""
+    base = re.sub(r"[^A-Za-z0-9_-]", "_", Path(path).name or "Root")[:32] or "Folder"
+    name, n = base, 2
+    while name.lower() in used or name.lower() in ("home", "hotplug"):
+        name, n = f"{base}_{n}", n + 1
+    used.add(name.lower())
+    return name
 
 
 def find_client() -> str:
@@ -144,8 +175,15 @@ def build_args(rdp: RdpFile, creds: Credentials, wm_class: str = "", for_display
         args.append("/printer")
     if rdp.get_int("redirectsmartcards") == 1:
         args.append("/smartcard")
-    if rdp.get("drivestoredirect").strip():
-        args.append(f"/drive:Home,{Path.home()}")
+    used = set()
+    for token in parse_drives(rdp.get("drivestoredirect")):
+        if token == "home":
+            args.append(f"/drive:Home,{user_home()}")
+        elif token == "hotplug":
+            args.append("/drive:hotplug,*")
+        else:
+            name = share_name(token, used)
+            args.append(f"/drive:{name},{_clean(token, 'folder path')}")
 
     # --- Experience ---
     # "/network:auto" makes some servers abort the session setup (DEACTIVATE_ALL during the
@@ -158,7 +196,12 @@ def build_args(rdp: RdpFile, creds: Credentials, wm_class: str = "", for_display
 
     # --- Server authentication ---
     level = rdp.get_int("authentication level")
-    args.append({0: "/cert:ignore", 2: "/cert:tofu"}.get(level, "/cert:deny"))
+    # 0 = connect and don't warn; 2 = warn me (FreeRDP checks it and the app asks, like mstsc);
+    # 1/3 = don't connect if the certificate can't be verified.
+    if level == 0:
+        args.append("/cert:ignore")
+    elif level != 2:
+        args.append("/cert:deny")
 
     args.append(f"/t:{rdp.computer} - Zevonix Remote Connection")
     if wm_class:
@@ -186,6 +229,10 @@ _PATTERNS: list[tuple[str, str, str, str]] = [
     (r"E_PROXY_INTERNALERROR|E_PROXY_RAP_ACCESSDENIED|E_PROXY_UNAUTHORIZED|HTTP status code 40[13]",
      "error", "Gateway access denied",
      "The RD Gateway refused the connection. Your account may not be allowed to reach this computer."),
+    (r"# FreeRDP asked for credentials",
+     "auth", "Sign-in required", "The remote computer needs a user name and password."),
+    (r"# certificate answer: N",
+     "ok", "", ""),
     (r"PASSWORD_EXPIRED|PASSWORD_MUST_CHANGE|STATUS_PASSWORD_EXPIRED",
      "error", "Password expired", "Your password has expired. Change it before connecting."),
     (r"ACCOUNT_LOCKED_OUT|STATUS_ACCOUNT_LOCKED",
@@ -273,15 +320,24 @@ def redact_args(args: list[str]) -> list[str]:
     return out
 
 
+CERT_PROMPT = "Do you trust the above certificate? (Y/T/N)"
+CERT_START = re.compile(r"Certificate details|certificate .*(changed|mismatch)|WARNING: CERTIFICATE|@@@", re.I)
+CRED_PROMPT = re.compile(r"(^|\n)\s*(Password|Domain|Username|User name|GatewayPassword|Gateway \w+)\s*:\s*$", re.I)
+
+
 class Session:
     """Runs FreeRDP in the background. Callbacks are called from worker threads."""
 
     def __init__(self, client: str, args: list[str],
                  on_log: Callable[[str], None],
                  on_window: Callable[[], None],
-                 on_exit: Callable[[int, str, bool], None]):
+                 on_exit: Callable[[int, str, bool], None],
+                 on_cert: Callable[[str], None] | None = None):
         self.client, self.args = client, args
         self.on_log, self.on_window, self.on_exit = on_log, on_window, on_exit
+        self.on_cert = on_cert  # called with the certificate details when FreeRDP asks to trust it
+        self._cert_lines: list[str] = []
+        self._collecting_cert = False
         self.wm_class = next((a.split(":", 1)[1] for a in args if a.startswith("/wm-class:")), "")
         self.proc: subprocess.Popen | None = None
         self.connected = False
@@ -296,8 +352,8 @@ class Session:
         try:
             self.proc = subprocess.Popen(
                 [self.client, f"/args-from:fd:{r}"],  # must be the only argument
-                pass_fds=(r,), stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                pass_fds=(r,), stdin=subprocess.PIPE,  # answers to FreeRDP's prompts
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             )
         finally:
             os.close(r)
@@ -324,26 +380,81 @@ class Session:
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
 
+    def answer_cert(self, choice: str) -> None:
+        """Reply to FreeRDP's certificate question: "Y" trust always, "T" this time only, "N" no."""
+        self._write_log(f"# certificate answer: {choice}")
+        try:
+            assert self.proc and self.proc.stdin
+            self.proc.stdin.write(choice.encode() + b"\n")
+            self.proc.stdin.flush()
+        except (OSError, AssertionError):
+            pass
+
+    def _write_log(self, line: str) -> None:
+        self._log.append(line)
+        if self._logfile:
+            self._logfile.write(line + "\n")
+            self._logfile.flush()
+
     def _read(self) -> None:
+        """Read FreeRDP's output as a raw stream: its prompts end without a newline."""
         assert self.proc and self.proc.stdout
-        for line in self.proc.stdout:
-            line = line.rstrip()
-            if "scancode" in line or "keycode" in line:
-                continue
-            line = self._redact(line)
-            self._log.append(line)
-            if self._logfile:
-                self._logfile.write(line + "\n")
-                self._logfile.flush()
-            self.on_log(line)
+        fd = self.proc.stdout.fileno()
+        buf = ""
+        while True:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            buf += chunk.decode("utf-8", "replace")
+            while "\n" in buf:
+                line, buf = buf.split("\n", 1)
+                self._handle_line(line.rstrip("\r"))
+            buf = self._check_prompt(buf)
+        if buf.strip():
+            self._handle_line(buf)
         code = self.proc.wait()
         status = "cancelled" if self._cancelled else f"exit code {code}"
         tail = f"# FreeRDP ended: {status}, session window {'opened' if self.connected else 'never opened'}"
-        self._log.append(tail)
+        self._write_log(tail)
         if self._logfile:
-            self._logfile.write(tail + "\n")
             self._logfile.close()
         self.on_exit(-1 if self._cancelled else code, "\n".join(self._log), self.connected)
+
+    def _handle_line(self, line: str) -> None:
+        line = line.rstrip()
+        if "scancode" in line or "keycode" in line:
+            return
+        line = self._redact(line)
+        if CERT_START.search(line):
+            self._collecting_cert, self._cert_lines = True, []
+        if self._collecting_cert:
+            self._cert_lines.append(line)
+        self._write_log(line)
+        self.on_log(line)
+
+    def _check_prompt(self, buf: str) -> str:
+        """Act on a prompt FreeRDP is waiting on; return what is left of the buffer."""
+        tail = buf.rstrip()
+        if tail.endswith(CERT_PROMPT):
+            self._write_log(self._redact(tail))
+            details = "\n".join(self._cert_lines)
+            self._collecting_cert, self._cert_lines = False, []
+            if self.on_cert:
+                self.on_cert(details)
+            else:
+                self.answer_cert("N")
+            return ""
+        if CRED_PROMPT.search(tail):
+            # FreeRDP wants a user name / password / domain on its console: the app never
+            # leaves it to do that, so treat it as a sign-in problem.
+            self._write_log(f"# FreeRDP asked for credentials ({tail[-40:]!r})")
+            self.cancel()
+            self._cancelled = False  # report it as a failure, not a user cancel
+            return ""
+        return buf
 
     def _watch_window(self) -> None:
         """The session is 'up' once a visible X11 window owned by this FreeRDP process exists.

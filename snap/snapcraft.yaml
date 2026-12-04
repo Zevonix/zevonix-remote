@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Zevonix LLC
+#
+# Snap for the Ubuntu App Center / Snap Store. Built by .github/workflows/release.yml.
+# Local build: `snapcraft` (needs LXD or Multipass).
+
+name: zevonix-remote
+title: Zevonix Remote Connection
+summary: Windows-style Remote Desktop Connection for .rdp files
+description: |
+  Zevonix Remote Connection opens Remote Desktop (.rdp) connection files the way
+  Windows Remote Desktop Connection does, using FreeRDP 3 for the session.
+
+  - The familiar dialog with General, Display, Local Resources, Experience and Advanced tabs
+  - RD Gateway with access tokens, including short-lived portal files
+  - Waits for a fresh connection file when the current one has expired
+  - Saves passwords in the system keyring when you ask it to (connect the
+    password-manager-service interface: `snap connect zevonix-remote:password-manager-service`)
+  - Share your clipboard, printers, smart cards, home folder, plug-in drives and chosen folders
+  - Clear error messages instead of raw FreeRDP output
+
+  The Zevonix name, logo and icons are trademarks of Zevonix LLC.
+  Not affiliated with Microsoft.
+adopt-info: zevonix-remote
+base: core24
+grade: stable
+confinement: strict
+license: Apache-2.0
+icon: zvxremote/assets/icon-256.png
+website: https://zevonix.cloud
+source-code: https://github.com/zevonixit/zevonix-remote
+issues: https://github.com/zevonixit/zevonix-remote/issues
+contact: https://zevonix.cloud
+
+platforms:
+  amd64:
+
+apps:
+  zevonix-remote:
+    command: bin/zvxremote
+    desktop: usr/share/applications/zevonix-remote.desktop
+    common-id: cloud.zevonix.remote
+    extensions: [gnome]
+    environment:
+      # PySide6's own Qt finds the X11/Wayland platform plugins inside the snap.
+      QT_QPA_PLATFORMTHEME: ""
+      PYTHONNOUSERSITE: "1"
+    plugs:
+      - network
+      - home
+      - removable-media
+      - audio-playback
+      - audio-record
+      - password-manager-service
+      - pcscd
+      - cups-control
+      - x11
+      - wayland
+      - desktop
+      - desktop-legacy
+      - opengl
+
+parts:
+  zevonix-remote:
+    plugin: python
+    source: .
+    python-packages:
+      - PySide6-Essentials>=6.7,<6.11
+      - keyring>=24
+    stage-packages:
+      - freerdp3-x11
+      - xdotool
+      - libxcb-cursor0
+      - libxcb-icccm4
+      - libxcb-image0
+      - libxcb-keysyms1
+      - libxcb-randr0
+      - libxcb-render-util0
+      - libxcb-shape0
+      - libxcb-xinerama0
+      - libxcb-xkb1
+      - libxkbcommon-x11-0
+    override-pull: |
+      craftctl default
+      craftctl set version="$(python3 -c 'import re; print(re.search(r"__version__ = \"([^\"]+)\"", open("zvxremote/__init__.py").read()).group(1))')"
+    override-build: |
+      craftctl default
+      install -Dm644 packaging/zevonix-remote.desktop "$CRAFT_PART_INSTALL/usr/share/applications/zevonix-remote.desktop"
+      sed -i 's|^Icon=.*|Icon=${SNAP}/meta/gui/icon.png|' "$CRAFT_PART_INSTALL/usr/share/applications/zevonix-remote.desktop"
+      install -Dm644 packaging/cloud.zevonix.remote.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/cloud.zevonix.remote.metainfo.xml"
+    prime:
+      - -usr/share/doc
+      - -usr/share/man

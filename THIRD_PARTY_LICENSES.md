@@ -1,9 +1,9 @@
 # Third-party software
 
 Zevonix Remote Connection uses the following software. None of it is included in
-this repository: each one is installed separately, normally from your Linux
-distribution's packages. If you build a package that bundles any of these, you
-must also ship its license text and meet its terms.
+this repository or in the `.deb` package: each one is installed separately from
+your Linux distribution's packages. The snap package bundles them (FreeRDP and
+xdotool from Ubuntu, PySide6/Qt and keyring from PyPI), with their license files.
 
 | Software | Used for | License | Source |
 |---|---|---|---|
@@ -17,6 +17,7 @@ must also ship its license text and meet its terms.
 
 Zevonix Remote Connection loads PySide6 and Qt as separate, unmodified shared
 libraries. Users can replace them with their own builds, as the LGPL v3 requires.
-A bundled distribution (AppImage, Flatpak, PyInstaller) must keep Qt and PySide6
-as replaceable shared libraries, include the LGPL v3 text, and point to their
-source code.
+The snap keeps Qt and PySide6 as separate, unmodified shared libraries from the
+official PySide6 wheels, with their LGPL v3 license text. Their source code is
+available from https://code.qt.io and https://download.qt.io/official_releases/QtForPython/.
+Any other bundled distribution must do the same.

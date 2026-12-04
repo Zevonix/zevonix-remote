@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>cloud.zevonix.remote</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Zevonix Remote Connection</name>
+  <summary>Open .rdp files and connect to remote desktops</summary>
+  <developer id="cloud.zevonix">
+    <name>Zevonix LLC</name>
+  </developer>
+  <description>
+    <p>
+      Zevonix Remote Connection opens Remote Desktop (.rdp) connection files the way
+      Windows Remote Desktop Connection does, using FreeRDP 3 for the session.
+    </p>
+    <p>Features:</p>
+    <ul>
+      <li>The familiar dialog with General, Display, Local Resources, Experience and Advanced tabs</li>
+      <li>RD Gateway with access tokens, including short-lived portal files</li>
+      <li>Waits for a fresh connection file when the current one has expired</li>
+      <li>Saves passwords in the system keyring when you ask it to</li>
+      <li>Share your clipboard, printers, smart cards, home folder, plug-in drives and chosen folders</li>
+      <li>Clear error messages instead of raw FreeRDP output</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">zevonix-remote.desktop</launchable>
+  <provides>
+    <binary>zvxremote</binary>
+    <mediatype>application/x-rdp</mediatype>
+  </provides>
+  <url type="homepage">https://zevonix.cloud</url>
+  <url type="vcs-browser">https://github.com/zevonixit/zevonix-remote</url>
+  <url type="bugtracker">https://github.com/zevonixit/zevonix-remote/issues</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The connection dialog</caption>
+      <image>https://raw.githubusercontent.com/zevonixit/zevonix-remote/main/docs/screenshots/main.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Display settings</caption>
+      <image>https://raw.githubusercontent.com/zevonixit/zevonix-remote/main/docs/screenshots/display.png</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-03">
+      <description>
+        <p>First release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

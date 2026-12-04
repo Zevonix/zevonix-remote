@@ -6,7 +6,7 @@ import json
 import time
 import unittest
 
-from zvxremote.freerdp import Credentials, build_args, classify
+from zvxremote.freerdp import Credentials, build_args, classify, format_drives, parse_drives
 from zvxremote.rdpfile import RdpError, RdpFile
 
 
@@ -104,6 +104,87 @@ class ArgsTests(unittest.TestCase):
         f = RdpFile.parse(b"full address:s:h\r\n")
         with self.assertRaises(RdpError):
             build_args(f, Credentials("u", "pa\nss"))
+
+
+class DriveTests(unittest.TestCase):
+    def test_parse_mstsc_and_ours(self):
+        self.assertEqual(parse_drives("*;DynamicDrives;C:\\;/srv/share/;"), ["home", "hotplug", "/srv/share"])
+        self.assertEqual(parse_drives(""), [])
+        self.assertEqual(format_drives(["home", "hotplug", "/srv/share"]), "*;DynamicDrives;/srv/share")
+
+    def test_args(self):
+        f = RdpFile.parse(b"full address:s:h\r\ndrivestoredirect:s:*;DynamicDrives;/data/Projects;/other/Projects\r\n")
+        a = build_args(f, Credentials())
+        self.assertTrue(any(x.startswith("/drive:Home,") for x in a))
+        self.assertIn("/drive:hotplug,*", a)
+        self.assertIn("/drive:Projects,/data/Projects", a)
+        self.assertIn("/drive:Projects_2,/other/Projects", a)
+
+    def test_warn_me_lets_freerdp_ask(self):
+        a = build_args(RdpFile.parse(b"full address:s:h\r\nauthentication level:i:2\r\n"), Credentials())
+        self.assertFalse(any(x.startswith("/cert:") for x in a))
+        a = build_args(RdpFile.parse(b"full address:s:h\r\nauthentication level:i:1\r\n"), Credentials())
+        self.assertIn("/cert:deny", a)
+
+
+class PromptTests(unittest.TestCase):
+    """Run Session against a stand-in client that behaves like FreeRDP's console prompts."""
+
+    FAKE = r"""#!/usr/bin/env python3
+import sys, os
+mode = os.environ["FAKE_MODE"]
+if mode == "cert":
+    print("Certificate details for pc01.example.test:3389 (RDP-Server):")
+    print("\tCommon Name: PC01")
+    print("\tSubject:     CN = PC01")
+    print("\tIssuer:      CN = PC01")
+    print("\tThumbprint:  aa:bb:cc")
+    print("The above X.509 certificate could not be verified")
+    sys.stdout.write("Do you trust the above certificate? (Y/T/N) "); sys.stdout.flush()
+    ans = sys.stdin.readline().strip()
+    print("answer=" + ans)
+    sys.exit({"Y": 0, "T": 0}.get(ans, 3))
+else:
+    sys.stdout.write("Password: "); sys.stdout.flush()
+    sys.stdin.readline()
+    sys.exit(0)
+"""
+
+    def run_fake(self, mode, answer=None):
+        import os, tempfile, threading
+        from zvxremote.freerdp import Session
+        d = tempfile.mkdtemp()
+        exe = os.path.join(d, "fake")
+        with open(exe, "w") as fh:
+            fh.write(self.FAKE)
+        os.chmod(exe, 0o755)
+        os.environ["FAKE_MODE"] = mode
+        done, seen = threading.Event(), {}
+        s = None
+
+        def on_cert(details):
+            seen["details"] = details
+            s.answer_cert(answer)
+
+        s = Session(exe, ["/v:x"], lambda l: None, lambda: None,
+                    lambda c, log, x: (seen.update(code=c, log=log), done.set()), on_cert=on_cert)
+        s.start()
+        self.assertTrue(done.wait(10), "session did not finish")
+        return seen
+
+    def test_cert_prompt_answered(self):
+        seen = self.run_fake("cert", "T")
+        self.assertIn("Common Name: PC01", seen["details"])
+        self.assertIn("answer=T", seen["log"])
+        self.assertEqual(seen["code"], 0)
+
+    def test_cert_declined_is_not_an_error(self):
+        seen = self.run_fake("cert", "N")
+        self.assertEqual(classify(seen["log"], seen["code"], False).kind, "ok")
+
+    def test_credential_prompt_becomes_auth(self):
+        seen = self.run_fake("cred")
+        self.assertEqual(classify(seen["log"], seen["code"], False).kind, "auth")
 
 
 class ClassifyTests(unittest.TestCase):

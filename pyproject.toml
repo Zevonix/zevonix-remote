@@ -25,6 +25,9 @@ zvxremote = "zvxremote.__main__:main"
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools]
+packages = ["zvxremote"]
+
 [tool.setuptools.dynamic]
 version = { attr = "zvxremote.__version__" }
 

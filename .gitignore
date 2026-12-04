@@ -13,3 +13,4 @@ dist/
 # Packaging output
 *.deb
 *.AppImage
+*.snap
