@@ -10,7 +10,7 @@ umask 022
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(python3 -c 'import re,sys; print(re.search(r"__version__ = \"([^\"]+)\"", open(sys.argv[1]).read()).group(1))' "$ROOT/zvxremote/__init__.py")"
 PKG=zevonix-remote
-MAINTAINER="${DEB_MAINTAINER:-Zevonix LLC <pdomingues@zevonix.com>}"
+MAINTAINER="${DEB_MAINTAINER:-Zevonix LLC <info@zevonix.com>}"
 DATE="$(date -R -u -d "@${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || date +%s)}")"
 BUILD="$(mktemp -d)"
 trap 'rm -rf "$BUILD"' EXIT
