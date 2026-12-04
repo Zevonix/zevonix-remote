@@ -775,6 +775,8 @@ class Controller(QObject):
         self.watch_timer.timeout.connect(self._check_downloads)
         self.watch_since = 0.0
         self.waiting_box: QMessageBox | None = None
+        self._last_log = None
+        self._compat = False
         if self.from_file:
             QTimer.singleShot(0, lambda: self.connect_to(rdp))
         else:
@@ -815,12 +817,15 @@ class Controller(QObject):
             creds = dlg.credentials()
             self.remember = dlg.remember.isChecked()
         self.creds = creds
+        self._compat = False
         self._start(rdp, creds)
 
     def _start(self, rdp: RdpFile, creds: Credentials):
         try:
             client = find_client()
             args = build_args(rdp, creds, wm_class=f"zvxremote-{os.getpid()}-{int(time.time())}")
+            if self._compat:
+                args.append("-gfx")  # compatibility mode: no graphics pipeline
         except RdpError as e:
             QMessageBox.critical(self.main if self.main.isVisible() else None, APP_TITLE, str(e))
             self._back_to_main()
@@ -834,6 +839,7 @@ class Controller(QObject):
         bridge.exited.connect(self._on_exit)
         self.connecting.cancelled.connect(self._cancel)
         self.session = Session(client, args, bridge.log.emit, bridge.window.emit, bridge.exited.emit)
+        self._last_log = self.session.log_path
         try:
             self.session.start()
         except OSError as e:
@@ -876,6 +882,9 @@ class Controller(QObject):
             if rdp:
                 store.delete_password(rdp.address, rdp.get("username") or store.recent_user(rdp.address))
                 self.connect_to(rdp, error="The logon attempt failed. The user name or password is incorrect.")
+        elif outcome.kind == "compat" and rdp and self.creds and not self._compat:
+            self._compat = True  # retry once without the graphics pipeline
+            self._start(rdp, self.creds)
         elif outcome.kind == "token" and rdp:
             self._token_expired(rdp, outcome.message)
         else:
@@ -886,7 +895,8 @@ class Controller(QObject):
         box.setWindowIcon(app_icon())
         box.setText(f"<b>{outcome.title}</b>")
         box.setInformativeText(outcome.message)
-        box.setDetailedText("\n".join(log.splitlines()[-40:]))
+        log_file = self._last_log
+        box.setDetailedText("\n".join(log.splitlines()[-60:]) + (f"\n\nFull log: {log_file}" if log_file else ""))
         box.exec()
         self._back_to_main()
 

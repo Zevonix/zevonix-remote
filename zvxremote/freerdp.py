@@ -148,7 +148,11 @@ def build_args(rdp: RdpFile, creds: Credentials, wm_class: str = "", for_display
         args.append(f"/drive:Home,{Path.home()}")
 
     # --- Experience ---
-    args.append(f"/network:{NETWORK.get(rdp.get_int('connection type'), 'auto')}")
+    # "/network:auto" makes some servers abort the session setup (DEACTIVATE_ALL during the
+    # capability exchange), so only pass a speed when one was chosen explicitly.
+    speed = rdp.get_int("connection type")
+    if speed in NETWORK and speed != 7:
+        args.append(f"/network:{NETWORK[speed]}")
     if rdp.get_int("autoreconnection enabled") == 1:
         args.append("+auto-reconnect")
 
@@ -209,10 +213,18 @@ _PATTERNS: list[tuple[str, str, str, str]] = [
      "and that the gateway is available."),
 ]
 
+# Server aborted the session setup; retrying without the graphics pipeline fixes it.
+SETUP_ABORTED = re.compile(r"got PDU_TYPE_DEACTIVATE_ALL|CAPABILITIES_EXCHANGE_DEMAND_ACTIVE status STATE_RUN_FAILED")
+
 _NORMAL_END = re.compile(r"ERRINFO_LOGOFF_BY_USER|ERRINFO_RPC_INITIATED_(DISCONNECT|LOGOFF)|DISCONNECT_BY_USER")
 
 
 def classify(log: str, exit_code: int, connected: bool) -> Outcome:
+    if not connected and SETUP_ABORTED.search(log):
+        return Outcome("compat", "Remote session setup failed",
+                       "The remote computer stopped the session while setting up the display.")
+    if "ERRCONNECT_CONNECT_CANCELLED" in log and exit_code == 0:
+        return Outcome("ok")  # session window closed by the user
     for rx, kind, title, msg in _PATTERNS:
         if re.search(rx, log, re.IGNORECASE):
             # A failure seen after the window opened that isn't auth/token is a mid-session drop.
@@ -229,6 +241,38 @@ def classify(log: str, exit_code: int, connected: bool) -> Outcome:
 # Running a session
 # ---------------------------------------------------------------------------
 
+LOG_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "zevonix-remote"
+KEEP_LOGS = 10
+
+
+def _new_log_path() -> Path:
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    old = sorted(LOG_DIR.glob("session-*.log"))
+    for f in old[:max(0, len(old) - (KEEP_LOGS - 1))]:
+        f.unlink(missing_ok=True)
+    return LOG_DIR / f"session-{time.strftime('%Y%m%d-%H%M%S')}.log"
+
+
+def _secret_values(args: list[str]) -> list[str]:
+    out = []
+    for a in args:
+        if a.startswith("/p:"):
+            out.append(a[3:])
+        elif a.startswith("/gateway:"):
+            out += [o.split(":", 1)[1] for o in a[9:].split(",") if o.startswith(("p:", "access-token:"))]
+    return out
+
+
+def redact_args(args: list[str]) -> list[str]:
+    secrets = [v for v in _secret_values(args) if v]
+    out = []
+    for a in args:
+        for v in secrets:
+            a = a.replace(v, "<hidden>")
+        out.append(a)
+    return out
+
+
 class Session:
     """Runs FreeRDP in the background. Callbacks are called from worker threads."""
 
@@ -243,6 +287,9 @@ class Session:
         self.connected = False
         self._log: list[str] = []
         self._cancelled = False
+        self._secrets = [v for v in (_secret_values(args)) if len(v) >= 3]
+        self.log_path = _new_log_path()
+        self._logfile = None
 
     def start(self) -> None:
         r, w = os.pipe()
@@ -256,8 +303,21 @@ class Session:
             os.close(r)
         with os.fdopen(w, "w") as pipe:
             pipe.write("\n".join(self.args + ["/log-level:INFO"]) + "\n")
+        try:
+            self._logfile = open(self.log_path, "w", encoding="utf-8")
+            os.chmod(self.log_path, 0o600)
+            self._logfile.write(f"# {time.strftime('%Y-%m-%d %H:%M:%S')} {self.client}\n")
+            self._logfile.write("# args: " + " ".join(redact_args(self.args)) + "\n")
+            self._logfile.flush()
+        except OSError:
+            self._logfile = None
         threading.Thread(target=self._read, daemon=True).start()
         threading.Thread(target=self._watch_window, daemon=True).start()
+
+    def _redact(self, line: str) -> str:
+        for v in self._secrets:
+            line = line.replace(v, "<hidden>")
+        return re.sub(r"eyJ[A-Za-z0-9_-]{10,}(\.[A-Za-z0-9_-]+){0,2}", "<token>", line)
 
     def cancel(self) -> None:
         self._cancelled = True
@@ -270,9 +330,19 @@ class Session:
             line = line.rstrip()
             if "scancode" in line or "keycode" in line:
                 continue
+            line = self._redact(line)
             self._log.append(line)
+            if self._logfile:
+                self._logfile.write(line + "\n")
+                self._logfile.flush()
             self.on_log(line)
         code = self.proc.wait()
+        status = "cancelled" if self._cancelled else f"exit code {code}"
+        tail = f"# FreeRDP ended: {status}, session window {'opened' if self.connected else 'never opened'}"
+        self._log.append(tail)
+        if self._logfile:
+            self._logfile.write(tail + "\n")
+            self._logfile.close()
         self.on_exit(-1 if self._cancelled else code, "\n".join(self._log), self.connected)
 
     def _watch_window(self) -> None:
@@ -280,7 +350,8 @@ class Session:
         if not self.wm_class or not shutil.which("xdotool"):
             return
         while self.proc and self.proc.poll() is None:
-            out = subprocess.run(["xdotool", "search", "--onlyvisible", "--classname", self.wm_class],
+            # FreeRDP's /wm-class sets the window's class (its instance name stays "xfreerdp").
+            out = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", self.wm_class],
                                  capture_output=True, text=True).stdout.strip()
             if out:
                 self.connected = True

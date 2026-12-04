@@ -59,6 +59,12 @@ closes after 20 seconds.
 | connection type, autoreconnection enabled | `/network:`, `+auto-reconnect` |
 | authentication level 0 / 2 / 1-3 | `/cert:ignore` / `/cert:tofu` / `/cert:deny` |
 
+## Troubleshooting
+
+Each connection writes a log to `~/.cache/zevonix-remote/` (passwords and tokens hidden). To
+find FreeRDP options that work with a server, run `python3 tools/diagnose.py [FILE.rdp]`: it asks
+for the password once and tries several option sets.
+
 ## Tests
 
 ```

@@ -72,6 +72,7 @@ class ArgsTests(unittest.TestCase):
         self.assertIn("/cert:ignore", args)
         self.assertIn("/audio-mode:2", args)
         self.assertIn("/wm-class:zvx-1", args)
+        self.assertFalse(any(a.startswith("/network:") for a in args))  # auto speed breaks some servers
         self.assertFalse(any(a.startswith(("/g:", "/gat:")) for a in args))
 
     def test_display_hides_secrets(self):
@@ -115,6 +116,14 @@ class ClassifyTests(unittest.TestCase):
 
     def test_normal_logoff(self):
         self.assertEqual(classify("ERRINFO_LOGOFF_BY_USER", 12, True).kind, "ok")
+
+    def test_setup_aborted_triggers_compat_retry(self):
+        log = ("[ERROR][com.freerdp.core.rdp] - [rdp_recv_out_of_sequence_pdu]: expected PDU_TYPE_DEMAND_ACTIVE[0x00000001], "
+               "got PDU_TYPE_DEACTIVATE_ALL[0x00000006]\n[ERROR] ERRCONNECT_CONNECT_TRANSPORT_FAILED [0x0002000D]")
+        self.assertEqual(classify(log, 147, False).kind, "compat")
+
+    def test_user_closed_window(self):
+        self.assertEqual(classify("ERRCONNECT_CONNECT_CANCELLED [0x0002000B]", 0, True).kind, "ok")
 
     def test_unknown_failure(self):
         self.assertEqual(classify("", 133, False).kind, "error")
