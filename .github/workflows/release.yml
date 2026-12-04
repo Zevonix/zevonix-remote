@@ -12,7 +12,7 @@ jobs:
   deb:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check the tag matches the app version
         run: |
           v=$(python3 -c 'import re; print(re.search(r"__version__ = \"([^\"]+)\"", open("zvxremote/__init__.py").read()).group(1))')
@@ -41,7 +41,7 @@ jobs:
       # Set this repository secret (snapcraft export-login) to publish to the Snap Store.
       SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: snapcore/action-build@v1
         id: build
       - name: Attach the snap to the release
