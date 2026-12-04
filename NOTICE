@@ -1,0 +1,12 @@
+Zevonix Remote Connection
+Copyright 2026 Zevonix LLC
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE),
+with the exception of the Zevonix name, logo and icons, which are not licensed
+under it (see TRADEMARKS.md).
+
+This product is not affiliated with, endorsed by, or sponsored by Microsoft.
+"Windows" and "Remote Desktop" are trademarks of the Microsoft group of companies.
+
+This product runs, but does not include, FreeRDP (https://www.freerdp.com),
+and uses Qt for Python (PySide6) and keyring. See THIRD_PARTY_LICENSES.md.
