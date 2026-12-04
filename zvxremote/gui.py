@@ -138,6 +138,16 @@ class Banner(QWidget):
         p.fillRect(0, h - 3, self.width(), 3, g)
 
 
+def fit_buttons(box: QMessageBox) -> QMessageBox:
+    """QMessageBox squeezes its buttons to stay narrow, which cuts off longer labels.
+    Give every button at least its full text width so the box grows instead."""
+    for b in box.findChildren(QPushButton):
+        text_w = b.fontMetrics().horizontalAdvance(b.text().replace("&", ""))
+        icon_w = b.iconSize().width() + 6 if not b.icon().isNull() else 0
+        b.setMinimumWidth(max(b.sizeHint().width(), text_w + icon_w + 40))
+    return box
+
+
 def footer() -> QLabel:
     lbl = QLabel(f'Powered by <a href="{SITE}" style="color:{CYAN_TEXT}; text-decoration:none;">zevonix.cloud</a>')
     lbl.setObjectName("footer")
@@ -897,7 +907,7 @@ class Controller(QObject):
         box.setInformativeText(outcome.message)
         log_file = self._last_log
         box.setDetailedText("\n".join(log.splitlines()[-60:]) + (f"\n\nFull log: {log_file}" if log_file else ""))
-        box.exec()
+        fit_buttons(box).exec()
         self._back_to_main()
 
     def _back_to_main(self, finished: bool = False):
@@ -921,7 +931,7 @@ class Controller(QObject):
         open_btn = box.addButton("Open file...", QMessageBox.ActionRole)
         box.addButton(QMessageBox.Cancel)
         box.setDefaultButton(wait)
-        box.exec()
+        fit_buttons(box).exec()
         if box.clickedButton() is wait:
             self._wait_for_download()
         elif box.clickedButton() is open_btn:
@@ -941,14 +951,14 @@ class Controller(QObject):
         self.watch_timer.start(700)
         box = QMessageBox(QMessageBox.Information, APP_TITLE, "", QMessageBox.Cancel)
         box.setWindowIcon(app_icon())
-        box.setText("<b>Waiting for a new connection file...</b>")
-        box.setInformativeText(f"Download it from the portal into {DOWNLOADS}.\n"
-                               "The connection starts as soon as it arrives.")
+        box.setText("<b>Waiting for a new file…</b>")
+        box.setInformativeText("Download a new connection file from the portal into your Downloads "
+                               "folder. The connection starts as soon as it arrives.")
         box.setModal(False)
         box.rejected.connect(self._stop_waiting)
         box.buttonClicked.connect(lambda _: self._stop_waiting(cancelled=True))
         self.waiting_box = box
-        box.show()
+        fit_buttons(box).show()
 
     def _stop_waiting(self, cancelled: bool = True):
         self.watch_timer.stop()
