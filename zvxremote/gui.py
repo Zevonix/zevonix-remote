@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 from pathlib import Path
 
@@ -833,7 +832,9 @@ class Controller(QObject):
     def _start(self, rdp: RdpFile, creds: Credentials):
         try:
             client = find_client()
-            args = build_args(rdp, creds, wm_class=f"zvxremote-{os.getpid()}-{int(time.time())}")
+            # WM_CLASS matches StartupWMClass in the desktop entry, so the session window shows as
+            # "Zevonix Remote Connection" with our icon in the dock and Alt+Tab instead of "xfreerdp".
+            args = build_args(rdp, creds, wm_class="zevonix-remote")
             if self._compat:
                 args.append("-gfx")  # compatibility mode: no graphics pipeline
         except RdpError as e:

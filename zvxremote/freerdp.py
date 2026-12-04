@@ -346,12 +346,12 @@ class Session:
         self.on_exit(-1 if self._cancelled else code, "\n".join(self._log), self.connected)
 
     def _watch_window(self) -> None:
-        """The session is 'up' once FreeRDP's X11 window (tagged with our WM_CLASS) is mapped."""
-        if not self.wm_class or not shutil.which("xdotool"):
+        """The session is 'up' once a visible X11 window owned by this FreeRDP process exists.
+        (Found by process ID: the window class is shared with the app so the dock groups them.)"""
+        if not shutil.which("xdotool"):
             return
         while self.proc and self.proc.poll() is None:
-            # FreeRDP's /wm-class sets the window's class (its instance name stays "xfreerdp").
-            out = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", self.wm_class],
+            out = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(self.proc.pid)],
                                  capture_output=True, text=True).stdout.strip()
             if out:
                 self.connected = True
