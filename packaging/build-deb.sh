@@ -43,7 +43,7 @@ done
 
 # Documentation: Debian copyright file (code Apache-2.0, branding reserved) and changelog
 install -m 644 "$ROOT/packaging/debian/copyright" "$D/usr/share/doc/$PKG/copyright"
-printf '%s (%s) stable; urgency=medium\n\n  * Release %s. See https://github.com/zevonixit/zevonix-remote/releases\n\n -- %s  %s\n' \
+printf '%s (%s) stable; urgency=medium\n\n  * Release %s. See https://github.com/Zevonix/zevonix-remote/releases\n\n -- %s  %s\n' \
   "$PKG" "$VERSION" "$VERSION" "$MAINTAINER" "$DATE" | gzip -9n > "$D/usr/share/doc/$PKG/changelog.gz"
 chmod 644 "$D/usr/share/doc/$PKG/changelog.gz"
 

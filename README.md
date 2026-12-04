@@ -15,7 +15,7 @@ and a connecting window. [FreeRDP 3](https://www.freerdp.com) does the actual re
 ### Ubuntu 24.04 or newer (recommended)
 
 Download `zevonix-remote_<version>_all.deb` from the
-[latest release](https://github.com/zevonixit/zevonix-remote/releases/latest) and double-click it,
+[latest release](https://github.com/Zevonix/zevonix-remote/releases/latest) and double-click it,
 or run:
 
 ```
@@ -38,7 +38,7 @@ sudo snap connect zevonix-remote:password-manager-service
 
 ```
 sudo apt install freerdp3-x11 python3-pyside6.qtwidgets python3-keyring xdotool
-git clone https://github.com/zevonixit/zevonix-remote.git
+git clone https://github.com/Zevonix/zevonix-remote.git
 cd zevonix-remote
 ./zvxremote.sh --register
 ```

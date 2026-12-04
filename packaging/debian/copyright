@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: zevonix-remote
 Upstream-Contact: Zevonix LLC <https://zevonix.cloud>
-Source: https://github.com/zevonixit/zevonix-remote
+Source: https://github.com/Zevonix/zevonix-remote
 
 Files: *
 Copyright: 2026 Zevonix LLC

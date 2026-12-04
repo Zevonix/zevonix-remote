@@ -29,16 +29,16 @@
     <mediatype>application/x-rdp</mediatype>
   </provides>
   <url type="homepage">https://zevonix.cloud</url>
-  <url type="vcs-browser">https://github.com/zevonixit/zevonix-remote</url>
-  <url type="bugtracker">https://github.com/zevonixit/zevonix-remote/issues</url>
+  <url type="vcs-browser">https://github.com/Zevonix/zevonix-remote</url>
+  <url type="bugtracker">https://github.com/Zevonix/zevonix-remote/issues</url>
   <screenshots>
     <screenshot type="default">
       <caption>The connection dialog</caption>
-      <image>https://raw.githubusercontent.com/zevonixit/zevonix-remote/main/docs/screenshots/main.png</image>
+      <image>https://raw.githubusercontent.com/Zevonix/zevonix-remote/main/docs/screenshots/main.png</image>
     </screenshot>
     <screenshot>
       <caption>Display settings</caption>
-      <image>https://raw.githubusercontent.com/zevonixit/zevonix-remote/main/docs/screenshots/display.png</image>
+      <image>https://raw.githubusercontent.com/Zevonix/zevonix-remote/main/docs/screenshots/display.png</image>
     </screenshot>
   </screenshots>
   <content_rating type="oars-1.1"/>

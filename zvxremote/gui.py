@@ -46,7 +46,7 @@ LINE = "#e2e8f0"        # --line
 BAND = "#f8fafc"        # --band
 ASSETS = Path(__file__).resolve().parent / "assets"
 SITE = "https://zevonix.cloud"
-REPO = "https://github.com/zevonixit/zevonix-remote"
+REPO = "https://github.com/Zevonix/zevonix-remote"
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 

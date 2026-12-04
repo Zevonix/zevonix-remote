@@ -28,8 +28,8 @@ confinement: strict
 license: Apache-2.0
 icon: zvxremote/assets/icon-256.png
 website: https://zevonix.cloud
-source-code: https://github.com/zevonixit/zevonix-remote
-issues: https://github.com/zevonixit/zevonix-remote/issues
+source-code: https://github.com/Zevonix/zevonix-remote
+issues: https://github.com/Zevonix/zevonix-remote/issues
 contact: https://zevonix.cloud
 
 platforms:

@@ -16,7 +16,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://zevonix.cloud"
-Source = "https://github.com/zevonixit/zevonix-remote"
+Source = "https://github.com/Zevonix/zevonix-remote"
 
 [project.scripts]
 zvxremote = "zvxremote.__main__:main"

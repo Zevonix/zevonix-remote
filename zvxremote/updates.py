@@ -19,8 +19,8 @@ from typing import Callable
 
 from . import __version__, store
 
-RELEASES_API = "https://api.github.com/repos/zevonixit/zevonix-remote/releases/latest"
-RELEASES_PAGE = "https://github.com/zevonixit/zevonix-remote/releases/latest"
+RELEASES_API = "https://api.github.com/repos/Zevonix/zevonix-remote/releases/latest"
+RELEASES_PAGE = "https://github.com/Zevonix/zevonix-remote/releases/latest"
 INTERVAL = 24 * 3600
 
 
