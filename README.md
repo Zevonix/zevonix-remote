@@ -25,10 +25,19 @@ sudo apt install ./zevonix-remote_*_all.deb
 FreeRDP 3, PySide6 and the other dependencies are installed automatically. Open
 **Zevonix Remote Connection** from the app menu, or double-click any `.rdp` file.
 
-### Snap
+### Snap (Ubuntu App Center)
 
-A snap is built for every release and attached to it. It will be in the Ubuntu App Center once
-published to the Snap Store. To let a snap install save passwords, run once:
+Zevonix Remote Connection is published in the Snap Store as
+[`zevonix-remote`](https://snapcraft.io/zevonix-remote). Once the store's name review is
+complete it is public in the Ubuntu App Center; until then, the snap is also attached to each
+[release](https://github.com/Zevonix/zevonix-remote/releases/latest). Install it from the App
+Center, or with:
+
+```
+sudo snap install zevonix-remote
+```
+
+FreeRDP is bundled inside the snap. To let a snap install save passwords, run once:
 
 ```
 sudo snap connect zevonix-remote:password-manager-service
@@ -111,9 +120,11 @@ packaging/build-deb.sh                        # builds dist/zevonix-remote_<vers
 
 To release: bump `__version__` in `zvxremote/__init__.py`, add `docs/release-notes/<version>.md`,
 then push a tag `v<version>`. GitHub Actions tests, builds the `.deb` and snap, and creates the
-release. Set the repository secret `SNAPCRAFT_STORE_CREDENTIALS` to also publish to the Snap Store.
+release, and publishes the snap to the Snap Store stable channel (using the repository secret
+`SNAPCRAFT_STORE_CREDENTIALS`, a store key limited to this snap). The store listing (description,
+screenshots, banner) is edited on snapcraft.io; its images are in `docs/screenshots/store/`.
 
-Known limits: Linux only (X11 or XWayland); a full Snap Store build and listing are not yet tested.
+Known limits: Linux only (X11 or XWayland). The remote session opens in FreeRDP's own window.
 
 ## Privacy and security
 
