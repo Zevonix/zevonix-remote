@@ -1,14 +1,21 @@
 # Zevonix Remote Connection
 
+![Zevonix Remote Connection](docs/screenshots/store/banner.png)
+
 A Windows-style Remote Desktop Connection for Linux, from [Zevonix Cloud](https://zevonix.cloud).
 It opens `.rdp` files from the Zevonix portal (RD Gateway + access token) and works like the
 Windows client: the same dialog with Show Options tabs, a credential prompt, certificate warnings
 and a connecting window. [FreeRDP 3](https://www.freerdp.com) does the actual remote desktop session.
 
-<p>
-  <img src="docs/screenshots/main.png" alt="Connection dialog" width="380">
-  <img src="docs/screenshots/display.png" alt="Display settings" width="430">
-</p>
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/main.png" alt="Connection dialog" width="300"><br><sub>Connect</sub></td>
+    <td align="center"><img src="docs/screenshots/display.png" alt="Display settings" width="300"><br><sub>Display settings</sub></td>
+    <td align="center"><img src="docs/screenshots/resources.png" alt="Local resources" width="300"><br><sub>Local resources</sub></td>
+  </tr>
+</table>
 
 ## Install
 
