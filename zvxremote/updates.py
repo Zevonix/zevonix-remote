@@ -4,7 +4,7 @@
 """Once-a-day check for a newer release on GitHub. Can be turned off in the About window.
 
 Only an HTTPS request for the latest release's version number is made; nothing about the
-user, their connections or their computer is sent. Snap installs skip it: the store updates them.
+user, their connections or their computer is sent. Snap and Flatpak installs skip it: their stores update them.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def is_newer(latest: str, current: str = __version__) -> bool:
 
 
 def enabled() -> bool:
-    return "SNAP" not in os.environ and bool(store.get_setting("check_updates", True))
+    return not store.sandboxed() and bool(store.get_setting("check_updates", True))
 
 
 def set_enabled(on: bool) -> None:

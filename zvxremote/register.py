@@ -137,9 +137,9 @@ def ensure_user_integration(version: str) -> None:
     """Per-user setup for packaged installs (.deb), which can't run --register for each user.
     Runs once per version: hides FreeRDP's window claim so the dock shows Zevonix, and makes
     the app the .rdp default only when no default has been chosen yet."""
-    if "SNAP" in os.environ:
-        return  # the snap's own desktop file and confinement handle this
     from . import store
+    if store.sandboxed():
+        return  # the snap or Flatpak's own desktop file and confinement handle this
     if store.get_setting("integration_version") == version:
         return
     try:

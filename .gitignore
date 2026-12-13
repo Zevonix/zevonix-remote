@@ -14,3 +14,8 @@ dist/
 *.deb
 *.AppImage
 *.snap
+
+# Flatpak build output
+build-flatpak/
+.flatpak-builder/
+repo/

@@ -961,7 +961,7 @@ class AboutDialog(QDialog):
              "keyring. If update checks are on, it asks GitHub for the latest version number once a "
              "day; nothing about you or your connections is sent.")
         self.check_updates = None
-        if "SNAP" not in os.environ:
+        if not store.sandboxed():
             self.check_updates = QCheckBox("Check GitHub for a new version once a day")
             self.check_updates.setChecked(updates.enabled())
             self.check_updates.toggled.connect(updates.set_enabled)

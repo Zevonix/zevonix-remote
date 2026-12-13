@@ -12,6 +12,12 @@ from pathlib import Path
 SERVICE = "zevonix-remote"
 
 
+def sandboxed() -> bool:
+    """True in a snap or a Flatpak: the store updates the app and its package sets up the
+    menu entry and .rdp association, so the app's own update check and setup are skipped."""
+    return "SNAP" in os.environ or "FLATPAK_ID" in os.environ
+
+
 def user_home() -> Path:
     """The user's real home folder. In a snap, Path.home() is a private folder under ~/snap,
     but the user's Downloads and the folders they want to share live in the real one."""
@@ -43,22 +49,31 @@ def recent_user(computer: str) -> str:
     return ""
 
 
+def _keyring():
+    """The `keyring` package, or in the Flatpak, which doesn't ship it, a small Secret Service
+    client that stores items the same way."""
+    try:
+        import keyring
+        return keyring
+    except ImportError:
+        from . import secretservice
+        return secretservice
+
+
 def _key(computer: str, username: str) -> str:
     return f"{username.lower()}@{computer.lower()}"
 
 
 def get_password(computer: str, username: str) -> str:
     try:
-        import keyring
-        return keyring.get_password(SERVICE, _key(computer, username)) or ""
+        return _keyring().get_password(SERVICE, _key(computer, username)) or ""
     except Exception:
         return ""
 
 
 def set_password(computer: str, username: str, password: str) -> bool:
     try:
-        import keyring
-        keyring.set_password(SERVICE, _key(computer, username), password)
+        _keyring().set_password(SERVICE, _key(computer, username), password)
         return True
     except Exception:
         return False
@@ -66,8 +81,7 @@ def set_password(computer: str, username: str, password: str) -> bool:
 
 def delete_password(computer: str, username: str) -> None:
     try:
-        import keyring
-        keyring.delete_password(SERVICE, _key(computer, username))
+        _keyring().delete_password(SERVICE, _key(computer, username))
     except Exception:
         pass
 

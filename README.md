@@ -50,6 +50,21 @@ FreeRDP is bundled inside the snap. To let a snap install save passwords, run on
 sudo snap connect zevonix-remote:password-manager-service
 ```
 
+### Flatpak
+
+A Flatpak (`cloud.zevonix.remote`) is being prepared for [Flathub](https://flathub.org). To build
+and install it yourself from a source checkout (needs `flatpak` and `flatpak-builder`):
+
+```
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak-builder --user --install --force-clean --install-deps-from=flathub \
+  build-flatpak packaging/flatpak/cloud.zevonix.remote.yml
+flatpak run cloud.zevonix.remote
+```
+
+FreeRDP, xdotool and the smart card library are built into the Flatpak. Passwords are saved in
+GNOME Keyring or KWallet like the other packages.
+
 ### From source
 
 ```

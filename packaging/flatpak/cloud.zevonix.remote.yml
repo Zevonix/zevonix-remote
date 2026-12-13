@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Zevonix LLC
+#
+# Flatpak for Flathub. Local build and install (from the repository root):
+#   flatpak-builder --user --install --force-clean --install-deps-from=flathub \
+#     build-flatpak packaging/flatpak/cloud.zevonix.remote.yml
+# The copy submitted to Flathub uses a git source (tag + commit) instead of `type: dir`.
+
+id: cloud.zevonix.remote
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+base: io.qt.PySide.BaseApp
+base-version: '6.11'
+command: zvxremote
+
+finish-args:
+  # FreeRDP's session window is X11-only, so the dialog uses X11 too (XWayland on Wayland).
+  - --socket=x11
+  - --share=ipc
+  - --device=dri
+  # Gateway and remote computer.
+  - --share=network
+  # Remote audio and microphone (.rdp audiomode / audiocapturemode).
+  - --socket=pulseaudio
+  # Smart card and printer redirection (redirectsmartcards / redirectprinters).
+  - --socket=pcsc
+  - --socket=cups
+  # Drive redirection: sharing the home folder (drivestoredirect:s:*), drives plugged in later
+  # (DynamicDrives), and "Wait for download" watching ~/Downloads for a new portal file.
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/run/media
+  # Remember me: saved passwords in GNOME Keyring / KWallet.
+  - --talk-name=org.freedesktop.secrets
+
+cleanup-commands:
+  - /app/cleanup-BaseApp.sh
+
+modules:
+  # Smart card client library; the host's pcscd is reached through --socket=pcsc.
+  - name: pcsc-lite
+    buildsystem: meson
+    config-opts:
+      - -Dlibsystemd=false
+      - -Dlibudev=false
+      - -Dlibusb=false
+      - -Dpolkit=false
+      - -Dusb=false
+      - -Dserial=false
+      - -Dipcdir=/run/pcscd
+    cleanup:
+      - /bin
+      - /sbin
+      - /include
+      - /lib/pkgconfig
+      - /share/doc
+      - /share/man
+    sources:
+      - type: archive
+        url: https://pcsclite.apdu.fr/files/pcsc-lite-2.5.5.tar.xz
+        sha256: 388142b5908763afacbe8fff25f50f025c30a45697e1314e0a113f2e7e6eee4d
+        x-checker-data:
+          type: anitya
+          project-id: 2611
+          url-template: https://pcsclite.apdu.fr/files/pcsc-lite-$version.tar.xz
+
+  - name: freerdp
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DWITH_X11=ON
+      - -DWITH_WAYLAND=OFF
+      - -DWITH_CLIENT_SDL=OFF
+      - -DWITH_CLIENT_SDL2=OFF
+      - -DWITH_CLIENT_SDL3=OFF
+      - -DWITH_SERVER=OFF
+      - -DWITH_SHADOW=OFF
+      - -DWITH_PROXY=OFF
+      - -DWITH_SAMPLE=OFF
+      - -DWITH_PLATFORM_SERVER=OFF
+      - -DWITH_WINPR_TOOLS=OFF
+      - -DWITH_MANPAGES=OFF
+      - -DWITH_BINARY_VERSIONING=OFF
+      - -DWITH_FFMPEG=ON
+      - -DWITH_DSP_FFMPEG=ON
+      - -DWITH_SWSCALE=ON
+      - -DWITH_PULSE=ON
+      - -DWITH_ALSA=OFF
+      - -DWITH_OSS=OFF
+      - -DWITH_CUPS=ON
+      - -DWITH_PCSC=ON
+      - -DWITH_PKCS11=OFF
+      - -DWITH_FUSE=OFF
+      - -DWITH_SSO_MIB=OFF
+      - -DWITH_WEBVIEW=OFF
+      - -DCHANNEL_URBDRC=OFF
+    cleanup:
+      - /include
+      - /lib/cmake
+      - /lib/pkgconfig
+      - '*.a'
+    sources:
+      - type: archive
+        url: https://github.com/FreeRDP/FreeRDP/releases/download/3.34.2/freerdp-3.34.2.tar.gz
+        sha256: 190007b45a08cccc9a46cd1f792e7e67680a2c545398a3a9a3e99b142e64ba94
+        x-checker-data:
+          type: anitya
+          project-id: 7871
+          url-template: https://github.com/FreeRDP/FreeRDP/releases/download/$version/freerdp-$version.tar.gz
+
+  - name: xdotool
+    no-autogen: true
+    make-install-args:
+      - PREFIX=${FLATPAK_DEST}
+      - INSTALLMAN=${FLATPAK_DEST}/share/man
+    make-args:
+      - PREFIX=${FLATPAK_DEST}
+    cleanup:
+      - /include
+      - /share/man
+    sources:
+      - type: archive
+        url: https://github.com/jordansissel/xdotool/archive/refs/tags/v4.20260303.1.tar.gz
+        sha256: c1f971a384da588eb99ca0755fc4300316d49c1e612537e3f1de52215e104fa3
+
+  - name: python3-jeepney
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-index --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} jeepney-*.whl
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/b2/a3/e137168c9c44d18eff0376253da9f1e9234d0239e0ee230d2fee6cea8e55/jeepney-0.9.0-py3-none-any.whl
+        sha256: 97e5714520c16fc0a45695e5365a2e11b81ea79bba796e26f9f1d178cb182683
+
+  - name: zevonix-remote
+    buildsystem: simple
+    build-commands:
+      - mkdir -p ${FLATPAK_DEST}/share/zevonix-remote
+      - cp -r zvxremote ${FLATPAK_DEST}/share/zevonix-remote/
+      - find ${FLATPAK_DEST}/share/zevonix-remote -name __pycache__ -prune -exec rm -rf {} +
+      - install -Dm755 packaging/flatpak/zvxremote.sh ${FLATPAK_DEST}/bin/zvxremote
+      # Desktop entry, metadata, file type and icons, named after the app ID.
+      - install -Dm644 packaging/zevonix-remote.desktop ${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop
+      - desktop-file-edit --set-icon=${FLATPAK_ID} ${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop
+      - install -Dm644 packaging/cloud.zevonix.remote.metainfo.xml ${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml
+      - sed -i 's|<launchable type="desktop-id">zevonix-remote.desktop|<launchable type="desktop-id">cloud.zevonix.remote.desktop|'
+        ${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml
+      - install -Dm644 packaging/zevonix-remote-mime.xml ${FLATPAK_DEST}/share/mime/packages/${FLATPAK_ID}.xml
+      - sed -i 's|<icon name="application-x-rdp"/>|<icon name="cloud.zevonix.remote"/>|' ${FLATPAK_DEST}/share/mime/packages/${FLATPAK_ID}.xml
+      - for s in 16 24 32 48 64 128 256; do install -Dm644 zvxremote/assets/icon-$s.png ${FLATPAK_DEST}/share/icons/hicolor/${s}x${s}/apps/${FLATPAK_ID}.png;
+        done
+      - install -Dm644 LICENSE ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/LICENSE
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - build-flatpak
+          - .flatpak-builder
+          - dist

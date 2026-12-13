@@ -6,9 +6,15 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from . import __version__
+
+
+# Qt names the window class (WM_CLASS) after argv[0]; it must match StartupWMClass in the
+# .desktop file so the dock shows this app's name and icon instead of "__main__.py".
+QT_ARGV = ["zevonix-remote"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -61,9 +67,9 @@ def main(argv: list[str] | None = None) -> int:
 
     from PySide6.QtWidgets import QApplication
     from .gui import Controller, app_icon, apply_style
-    app = QApplication(sys.argv[:1])
+    app = QApplication(QT_ARGV)
     app.setApplicationName("Zevonix Remote Connection")
-    app.setDesktopFileName("zevonix-remote")
+    app.setDesktopFileName(os.environ.get("FLATPAK_ID", "zevonix-remote"))
     app.setWindowIcon(app_icon())
     app.setQuitOnLastWindowClosed(False)
     apply_style(app)
@@ -74,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
 def _gui_error(text: str) -> int:
     from PySide6.QtWidgets import QApplication, QMessageBox
     from .gui import apply_style
-    app = QApplication(sys.argv[:1])
+    app = QApplication(QT_ARGV)
     apply_style(app)
     QMessageBox.critical(None, "Zevonix Remote Connection", text)
     return 1
