@@ -52,8 +52,17 @@ sudo snap connect zevonix-remote:password-manager-service
 
 ### Flatpak
 
-A Flatpak build (`cloud.zevonix.remote`) is included. It is not on Flathub. To build and install
-it from a source checkout (needs `flatpak` and `flatpak-builder`):
+For other distributions, the [0.1.1 release](https://github.com/Zevonix/zevonix-remote/releases/tag/v0.1.1)
+includes a Flatpak file (`cloud.zevonix.remote`, x86_64). It is not on Flathub. Download
+`zevonix-remote_<version>_x86_64.flatpak` and run:
+
+```
+flatpak install --user ./zevonix-remote_*_x86_64.flatpak
+```
+
+The first install downloads the shared KDE runtime from Flathub. The Flatpak doesn't update itself;
+install the newer file to update. To build and install it from a source checkout instead (needs
+`flatpak` and `flatpak-builder`):
 
 ```
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
