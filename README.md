@@ -52,8 +52,8 @@ sudo snap connect zevonix-remote:password-manager-service
 
 ### Flatpak
 
-A Flatpak (`cloud.zevonix.remote`) is being prepared for [Flathub](https://flathub.org). To build
-and install it yourself from a source checkout (needs `flatpak` and `flatpak-builder`):
+A Flatpak build (`cloud.zevonix.remote`) is included. It is not on Flathub. To build and install
+it from a source checkout (needs `flatpak` and `flatpak-builder`):
 
 ```
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
