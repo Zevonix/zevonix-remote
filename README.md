@@ -35,10 +35,8 @@ FreeRDP 3, PySide6 and the other dependencies are installed automatically. Open
 ### Snap (Ubuntu App Center)
 
 Zevonix Remote Connection is published in the Snap Store as
-[`zevonix-remote`](https://snapcraft.io/zevonix-remote). Once the store's name review is
-complete it is public in the Ubuntu App Center; until then, the snap is also attached to each
-[release](https://github.com/Zevonix/zevonix-remote/releases/latest). Install it from the App
-Center, or with:
+[`zevonix-remote`](https://snapcraft.io/zevonix-remote). Install it from the Ubuntu App Center
+(search for "Zevonix"), or with:
 
 ```
 sudo snap install zevonix-remote
