@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 from pathlib import Path
 
 SERVICE = "zevonix-remote"
@@ -16,6 +17,25 @@ def sandboxed() -> bool:
     """True in a snap or a Flatpak: the store updates the app and its package sets up the
     menu entry and .rdp association, so the app's own update check and setup are skipped."""
     return "SNAP" in os.environ or "FLATPAK_ID" in os.environ
+
+
+SNAP_NAME = "zevonix-remote"
+
+
+def snap_plug_missing(plug: str) -> bool:
+    """True when running as a snap and the given interface isn't connected (snapctl exits 1).
+    Store installs connect some interfaces only when the user runs `snap connect`."""
+    if "SNAP" not in os.environ:
+        return False
+    try:
+        return subprocess.run(["snapctl", "is-connected", plug], capture_output=True,
+                              timeout=5).returncode == 1
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def snap_connect_command(plug: str) -> str:
+    return f"sudo snap connect {SNAP_NAME}:{plug}"
 
 
 def user_home() -> Path:

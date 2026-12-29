@@ -210,5 +210,39 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(classify("", 133, False).kind, "error")
 
 
+class SnapPermissionTests(unittest.TestCase):
+    """snap_plug_missing asks snapctl, which exits 0 when connected and 1 when not."""
+
+    def _run(self, exit_code, snap=True):
+        import os, stat, tempfile
+        from unittest import mock
+        from zvxremote import store
+        with tempfile.TemporaryDirectory() as d:
+            fake = os.path.join(d, "snapctl")
+            with open(fake, "w") as f:
+                f.write(f"#!/bin/sh\n[ \"$1\" = is-connected ] || exit 2\nexit {exit_code}\n")
+            os.chmod(fake, stat.S_IRWXU)
+            env = {"PATH": d + os.pathsep + os.environ.get("PATH", "")}
+            if snap:
+                env["SNAP"] = "/snap/zevonix-remote/x1"
+            with mock.patch.dict(os.environ, env, clear=False):
+                if not snap:
+                    os.environ.pop("SNAP", None)
+                return store.snap_plug_missing("password-manager-service")
+
+    def test_missing_in_snap(self):
+        self.assertTrue(self._run(1))
+
+    def test_connected_in_snap(self):
+        self.assertFalse(self._run(0))
+
+    def test_outside_snap_never_missing(self):
+        self.assertFalse(self._run(1, snap=False))
+
+    def test_connect_command(self):
+        from zvxremote import store
+        self.assertEqual(store.snap_connect_command("pcscd"), "sudo snap connect zevonix-remote:pcscd")
+
+
 if __name__ == "__main__":
     unittest.main()

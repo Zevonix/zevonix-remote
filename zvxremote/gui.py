@@ -179,6 +179,20 @@ def footer() -> QLabel:
     return lbl
 
 
+def permission_hint(plug: str, what: str) -> QLabel | None:
+    """A note shown under a feature that the snap's permissions don't allow yet, with the
+    command that turns it on. None outside a snap or when the permission is connected."""
+    if not store.snap_plug_missing(plug):
+        return None
+    # Fixed line breaks instead of word wrap: wrapped labels get clipped in some layouts.
+    lbl = QLabel(f"{what} needs a permission this app doesn't have yet.<br>"
+                 f"To turn it on, run this in a terminal, then restart the app:<br>"
+                 f"<code>{store.snap_connect_command(plug)}</code>")
+    lbl.setObjectName("warn")
+    lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    return lbl
+
+
 def describe_token(rdp: RdpFile) -> tuple[str, str]:
     """Return (text, style) for the gateway token status line, or ('', '') if there's no token."""
     left = rdp.token_seconds_left()
@@ -230,6 +244,10 @@ class CredentialDialog(QDialog):
             lay.addWidget(w)
         self.remember = QCheckBox("Remember me")
         lay.addWidget(self.remember)
+        hint = permission_hint("password-manager-service", "Remember me")
+        if hint:
+            self.remember.setEnabled(False)
+            lay.addWidget(hint)
         lay.addSpacing(6)
         notice = update_label()
         show_update(notice, *updates.cached())
@@ -322,6 +340,7 @@ class DevicesDialog(QDialog):
         self.smartcards = QCheckBox("Smart cards")
         self.smartcards.setChecked(smartcards)
         b.addWidget(self.smartcards)
+        self._hint(b, "pcscd", "Sharing smart cards")
         b.addWidget(QLabel("<b>Drives and folders</b>"))
         self.home = QCheckBox(f"My home folder ({store.user_home()})")
         self.home.setChecked("home" in drives)
@@ -329,6 +348,7 @@ class DevicesDialog(QDialog):
         self.hotplug.setChecked("hotplug" in drives)
         b.addWidget(self.home)
         b.addWidget(self.hotplug)
+        self._hint(b, "removable-media", "Sharing drives you plug in")
         self.folders = QListWidget()
         self.folders.setMinimumHeight(90)
         for tk in drives:
@@ -354,6 +374,12 @@ class DevicesDialog(QDialog):
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
         self.setMinimumWidth(max(480, Banner().minimumWidth()))
+
+    @staticmethod
+    def _hint(layout, plug: str, what: str) -> None:
+        hint = permission_hint(plug, what)
+        if hint:
+            layout.addWidget(hint)
 
     def _add_item(self, path: str, checked: bool):
         it = QListWidgetItem(path)
@@ -679,14 +705,20 @@ class MainDialog(QDialog):
         a.addRow("Remote audio playback:", self.audio)
         self.mic = QCheckBox("Record from this computer")
         a.addRow("Remote audio recording:", self.mic)
+        hint = permission_hint("audio-record", "Recording from this computer")
+        if hint:
+            a.addRow(hint)
         v.addWidget(audio)
         dev = QGroupBox("Local devices and resources")
         d = QVBoxLayout(dev)
         d.addWidget(QLabel("Choose the devices and resources that you want to use in\nyour remote session."))
         self.printers = QCheckBox("Printers")
         self.clipboard = QCheckBox("Clipboard")
-        for cb in (self.printers, self.clipboard):
-            d.addWidget(cb)
+        d.addWidget(self.printers)
+        hint = permission_hint("cups-control", "Sharing printers")
+        if hint:
+            d.addWidget(hint)
+        d.addWidget(self.clipboard)
         more_row = QHBoxLayout()
         self.devices_summary = QLabel()
         self.devices_summary.setObjectName("hint")
