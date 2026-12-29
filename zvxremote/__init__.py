@@ -3,4 +3,4 @@
 
 """Zevonix Remote Connection: a Windows-style Remote Desktop Connection for Linux, built on FreeRDP 3."""
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"

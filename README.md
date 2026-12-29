@@ -50,7 +50,7 @@ sudo snap connect zevonix-remote:password-manager-service
 
 ### Flatpak
 
-For other distributions, the [0.1.1 release](https://github.com/Zevonix/zevonix-remote/releases/tag/v0.1.1)
+For other distributions, the [latest release](https://github.com/Zevonix/zevonix-remote/releases/latest)
 includes a Flatpak file (`cloud.zevonix.remote`, x86_64). It is not on Flathub. Download
 `zevonix-remote_<version>_x86_64.flatpak` and run:
 
